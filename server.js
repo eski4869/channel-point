@@ -13,16 +13,55 @@ const redeemTypes = new Set([
   "deadge",
   "quiz",
   "news",
-  "super-saiyan"
+  "super-saiyan",
+  "kamehameha"
 ]);
 
 let playId = 0;
+let effectId = 0;
 const queue = [];
+const kamehamehaQueue = [];
+const kamehamehaStatePath = path.join(__dirname, "kamehameha.state");
+const superSaiyanStatePath = path.join(__dirname, "super_saiyan.state");
+const kamehamehaQueueIntervalMs = 7000;
+let isKamehamehaRunning = false;
 
 function send(res, statusCode, contentType, body) {
   res.statusCode = statusCode;
   res.setHeader("Content-Type", contentType);
   res.end(body);
+}
+
+function triggerStateFile(filePath) {
+  fs.writeFileSync(filePath, String(Date.now()));
+}
+
+function enqueueKamehameha() {
+  effectId++;
+  kamehamehaQueue.push({ id: effectId });
+  processKamehamehaQueue();
+  return effectId;
+}
+
+function processKamehamehaQueue() {
+  if (isKamehamehaRunning) {
+    return;
+  }
+
+  const item = kamehamehaQueue.shift();
+
+  if (!item) {
+    return;
+  }
+
+  isKamehamehaRunning = true;
+  triggerStateFile(kamehamehaStatePath);
+  console.log("kamehameha redeemed", item.id);
+
+  setTimeout(() => {
+    isKamehamehaRunning = false;
+    processKamehamehaQueue();
+  }, kamehamehaQueueIntervalMs);
 }
 
 function htmlDecode(text) {
@@ -174,7 +213,13 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (type === "super-saiyan") {
-      fs.writeFileSync(path.join(__dirname, "super_saiyan.state"), String(Date.now()));
+      triggerStateFile(superSaiyanStatePath);
+      send(res, 200, "text/plain", "ok");
+      return;
+    }
+
+    if (type === "kamehameha") {
+      enqueueKamehameha();
       send(res, 200, "text/plain", "ok");
       return;
     }
@@ -196,7 +241,8 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === "/state") {
     send(res, 200, "application/json", JSON.stringify({
       playId,
-      queueLength: queue.length
+      queueLength: queue.length,
+      kamehamehaQueueLength: kamehamehaQueue.length + (isKamehamehaRunning ? 1 : 0)
     }));
     return;
   }
@@ -219,5 +265,3 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, HOST, () => {
   console.log(`http://${HOST}:${PORT}/overlay.html`);
 });
-
-
