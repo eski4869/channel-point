@@ -1,0 +1,16 @@
+node_modules/
+*.log
+
+# Runtime state
+state.json
+*.state
+
+# Local video assets
+videos/**/*.mp4
+videos/**/*.webm
+videos/**/*.mov
+videos/**/*.mkv
+videos/**/*.avi
+
+# Keep video category folders in git
+!videos/**/.gitkeep
