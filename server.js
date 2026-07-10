@@ -98,15 +98,23 @@ async function getJson(url) {
   return JSON.parse(await getText(url));
 }
 
-async function fetchQuizQuestion() {
-  const data = await getJson("https://opentdb.com/api.php?amount=1");
-  const question = data && data.results && data.results[0] && data.results[0].question;
+async function fetchQuizPrompt() {
+  const data = await getJson("https://official-joke-api.appspot.com/jokes/random");
+  const question = data && data.setup;
+  const answer = data && data.punchline;
 
   if (typeof question !== "string" || question.length === 0) {
     throw new Error("quiz question not found");
   }
 
-  return htmlDecode(question);
+  if (typeof answer !== "string" || answer.length === 0) {
+    throw new Error("quiz answer not found");
+  }
+
+  return {
+    question,
+    answer
+  };
 }
 
 function stripCdata(text) {
@@ -114,7 +122,7 @@ function stripCdata(text) {
 }
 
 async function fetchNewsTitle() {
-  const rss = await getText("https://news.google.com/rss/search?q=%E8%8A%B8%E8%83%BD&hl=ja&gl=JP&ceid=JP:ja");
+  const rss = await getText("https://www.natureasia.com/ja-jp/rss/nature");
   const items = Array.from(rss.matchAll(/<item>[\s\S]*?<title>([\s\S]*?)<\/title>[\s\S]*?<\/item>/g));
 
   if (items.length === 0) {
@@ -192,8 +200,8 @@ const server = http.createServer(async (req, res) => {
 
     if (type === "quiz") {
       try {
-        const question = await fetchQuizQuestion();
-        send(res, 200, "text/plain; charset=utf-8", question);
+        const prompt = await fetchQuizPrompt();
+        send(res, 200, "application/json; charset=utf-8", JSON.stringify(prompt));
       } catch (error) {
         console.error("quiz redeem failed", error);
         send(res, 502, "text/plain", "quiz fetch failed");
