@@ -325,6 +325,41 @@ const migrations = [
 
   UPDATE event_types SET kind = 'refund'
     WHERE name = 'double_charge_refund' AND kind IS NULL;
+  `,
+
+  // 17: turning up to a run of streams.
+  //
+  // The streak is counted in streams, not calendar days: somebody who comes to
+  // every stream keeps it whether that is daily or weekly. The daily login
+  // bonus above is untouched and still works with no stream on at all - the
+  // two are separate records of separate things.
+  `
+  INSERT INTO event_types (name, kind) VALUES ('streak_bonus', 'earn');
+
+  -- A stream, as Twitch reported it. ended_at is NULL while it is on air.
+  -- twitch_id is the id stream.online carried, kept for looking something up
+  -- later; nothing here depends on it.
+  CREATE TABLE streams (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    twitch_id  TEXT,
+    started_at INTEGER NOT NULL,                     -- unix ms
+    ended_at   INTEGER                                -- unix ms, NULL while live
+  ) STRICT;
+
+  -- Who turned up to which stream. The primary key is what decides "first
+  -- message of this stream", the same way daily_logins decides the day's.
+  CREATE TABLE stream_visits (
+    stream_id      INTEGER NOT NULL REFERENCES streams (id),
+    user_id        TEXT    NOT NULL REFERENCES users (user_id),
+    first_chat_at  INTEGER NOT NULL,                  -- unix ms
+    -- The streak bonus this visit was paid, NULL if it was not paid one.
+    -- UNIQUE so one payment cannot be claimed by two visits.
+    bonus_event_id INTEGER UNIQUE REFERENCES point_events (id),
+    PRIMARY KEY (stream_id, user_id)
+  ) STRICT, WITHOUT ROWID;
+
+  -- Walking back through the streams for one person's streak reads this.
+  CREATE INDEX stream_visits_by_user ON stream_visits (user_id, stream_id);
   `
 ];
 

@@ -5,6 +5,18 @@ const { XP_PER_DAY, XP_PER_CHAT_MINUTE, XP_PER_REDEEMED } = require("./level");
 const FIRST_TIME_BONUS = 3000;
 const LOGIN_BONUS = 300;
 
+// What one stream of a run is worth: 100 for the first, 200 for the second in
+// a row, and so on - ten streams in a row pays 1000. No ceiling.
+const STREAK_STEP = 100;
+
+// How long after a stream goes off air another going on counts as the same
+// stream rather than a new one.
+//
+// Twitch sends offline and then online again when a connection drops for a
+// moment. Without this a two-minute outage would be two streams, and anybody
+// who only turned up to the first half would have their run broken by it.
+const STREAK_GRACE_MS = 30 * 60 * 1000;
+
 // Japan has no daylight saving, so a fixed offset is exact.
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
@@ -206,8 +218,19 @@ function createKinerium(db, { now = Date.now } = {}) {
       doneToday = new Set(loginsOn.all(today).map((row) => row.user_id));
     }
 
+    // Turning up to the stream is recorded after the bonuses below, and in
+    // both paths out of here. After, because it writes the person's row, and
+    // the first-time bonus is decided by whether that row exists - recording
+    // the visit first told everybody who ever arrived during a stream that
+    // they were not new. In both paths, because the stream visit has to happen
+    // whether or not today's login bonus has already been paid: a stream can
+    // start after somebody has been chatting all afternoon.
     if (doneToday.has(userId)) {
-      return { firstTime: false, daily: false };
+      return {
+        firstTime: false,
+        daily: false,
+        streak: recordStreamVisit(userId, userName, login, at)
+      };
     }
 
     // Arriving and being paid happen together or not at all: a visit is never
@@ -237,7 +260,7 @@ function createKinerium(db, { now = Date.now } = {}) {
     // Only after the write is settled: an exception above leaves this person
     // eligible on their next message instead of silently skipped for the day.
     doneToday.add(userId);
-    return paid;
+    return { ...paid, streak: recordStreamVisit(userId, userName, login, at) };
   }
 
   // Pays an omikuji draw unless this person has already drawn today. Returns
@@ -280,6 +303,139 @@ function createKinerium(db, { now = Date.now } = {}) {
       const refundId = insertEvent.run(spent.user_id, -spent.amount, "refund", at).lastInsertRowid;
       insertRefund.run(spentEventId, refundId);
     });
+  }
+
+  // --- streams, and turning up to a run of them ---------------------------
+
+  const insertStream = db.prepare(
+    "INSERT INTO streams (twitch_id, started_at) VALUES (?, ?)"
+  );
+  const selectLastStream = db.prepare(
+    "SELECT id, started_at, ended_at FROM streams ORDER BY id DESC LIMIT 1"
+  );
+  const reopenStream = db.prepare("UPDATE streams SET ended_at = NULL WHERE id = ?");
+  const closeStream = db.prepare("UPDATE streams SET ended_at = ? WHERE id = ?");
+  const insertStreamVisit = db.prepare(
+    `INSERT OR IGNORE INTO stream_visits (stream_id, user_id, first_chat_at)
+     VALUES (?, ?, ?)`
+  );
+  const markStreakPaid = db.prepare(
+    "UPDATE stream_visits SET bonus_event_id = ? WHERE stream_id = ? AND user_id = ?"
+  );
+  // Every stream, newest first, and whether this person was at it. Walking it
+  // is how the streak is worked out - it is never stored, the same way a
+  // balance is never stored, so it cannot drift from what happened.
+  const selectAttendance = db.prepare(
+    `SELECT (v.user_id IS NOT NULL) AS came
+       FROM streams s
+       LEFT JOIN stream_visits v ON v.stream_id = s.id AND v.user_id = ?
+      ORDER BY s.id DESC`
+  );
+
+  // Which stream is on air, and who has already been counted for it. The set
+  // is only a way of not opening a transaction per message: the primary key on
+  // stream_visits is what actually decides, so losing the set to a restart
+  // costs nothing.
+  let onAir = (selectLastStream.get() ?? {}).ended_at === null
+    ? selectLastStream.get().id
+    : null;
+  let countedThisStream = new Set();
+
+  /// A stream went on air. Returns its id, and whether it continued the last
+  /// one rather than starting a new one.
+  ///
+  /// Three cases, all from the one comparison:
+  ///   - the same notification twice, or a reconnection inside the grace:
+  ///     the last stream is reopened and nobody's run is broken
+  ///   - a stream that is still open but started long ago: we missed its
+  ///     offline, so Twitch saying "online" is taken as authoritative and the
+  ///     stale one is closed
+  ///   - anything else: a new stream
+  function streamOnline({ twitchId = null, at = now() } = {}) {
+    const result = transaction(() => {
+      const last = selectLastStream.get();
+
+      if (last !== undefined) {
+        const finished = last.ended_at ?? last.started_at;
+
+        if (at - finished <= STREAK_GRACE_MS) {
+          reopenStream.run(last.id);
+          return { streamId: last.id, continued: true };
+        }
+
+        if (last.ended_at === null) {
+          closeStream.run(finished, last.id);
+        }
+      }
+
+      return {
+        streamId: Number(insertStream.run(twitchId, at).lastInsertRowid),
+        continued: false
+      };
+    });
+
+    onAir = result.streamId;
+    countedThisStream = new Set();
+    return result;
+  }
+
+  /// A stream went off air. Returns its id, or null when none was on.
+  function streamOffline({ at = now() } = {}) {
+    const last = selectLastStream.get();
+
+    if (last === undefined || last.ended_at !== null) {
+      onAir = null;
+      return null;
+    }
+
+    closeStream.run(at, last.id);
+    onAir = null;
+    return last.id;
+  }
+
+  /// How many streams in a row this person has turned up to, counting back
+  /// from the most recent.
+  function streakOf(userId) {
+    let streak = 0;
+
+    for (const row of selectAttendance.all(userId)) {
+      if (!row.came) {
+        break;
+      }
+      streak += 1;
+    }
+
+    return streak;
+  }
+
+  /// Records somebody as here for the stream that is on, and pays the run
+  /// bonus if this is their first message of it. Returns the run they are on,
+  /// or 0 when nothing was paid - no stream on air, or already counted.
+  ///
+  /// Chat outside a stream moves none of this: no stream is on, so there is
+  /// nothing to turn up to and nothing to break.
+  function recordStreamVisit(userId, userName, login, at) {
+    if (onAir === null || countedThisStream.has(userId)) {
+      return 0;
+    }
+
+    const streak = transaction(() => {
+      rememberUser(userId, userName, login, at);
+
+      // Already recorded, by an earlier message this stream that this process
+      // did not see - before a restart, say.
+      if (insertStreamVisit.run(onAir, userId, at).changes === 0) {
+        return 0;
+      }
+
+      const run = streakOf(userId);
+      const eventId = insertPoints(userId, userName, STREAK_STEP * run, "streak_bonus", at);
+      markStreakPaid.run(eventId, onAir, userId);
+      return run;
+    });
+
+    countedThisStream.add(userId);
+    return streak;
   }
 
   // --- kinerium sent by hand --------------------------------------------------
@@ -727,6 +883,9 @@ function createKinerium(db, { now = Date.now } = {}) {
     spend,
     refund,
     gift,
+    streamOnline,
+    streamOffline,
+    streakOf,
     findPeople,
     peopleWithoutLogin,
     setLogins,
@@ -761,5 +920,7 @@ module.exports = {
   dayKeyJst,
   formatKinerium,
   FIRST_TIME_BONUS,
-  LOGIN_BONUS
+  LOGIN_BONUS,
+  STREAK_STEP,
+  STREAK_GRACE_MS
 };

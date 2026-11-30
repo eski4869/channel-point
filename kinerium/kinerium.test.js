@@ -160,11 +160,11 @@ test("the first-time bonus comes with the first message ever, and never again", 
   const { kinerium, clock } = fresh();
   const visit = () => kinerium.recordVisit({ userId: "1", userName: "alice" });
 
-  assert.deepEqual(visit(), { firstTime: true, daily: true });
-  assert.deepEqual(visit(), { firstTime: false, daily: false });
+  assert.deepEqual(visit(), { firstTime: true, daily: true, streak: 0 });
+  assert.deepEqual(visit(), { firstTime: false, daily: false, streak: 0 });
 
   clock.at += DAY;
-  assert.deepEqual(visit(), { firstTime: false, daily: true });
+  assert.deepEqual(visit(), { firstTime: false, daily: true, streak: 0 });
 
   assert.equal(kinerium.balanceOf("1"), FIRST_TIME_BONUS + 2 * LOGIN_BONUS);
 });
@@ -178,7 +178,7 @@ test("someone already in users is not new, even on their first visit of a day", 
 
   assert.deepEqual(
     kinerium.recordVisit({ userId: "1", userName: "alice" }),
-    { firstTime: false, daily: true }
+    { firstTime: false, daily: true, streak: 0 }
   );
   assert.equal(kinerium.balanceOf("1"), LOGIN_BONUS);
 });
@@ -806,7 +806,7 @@ test("saying something can be what reaches a level", async () => {
 
   assert.deepEqual(
     await chatter.onMessage({ ...alice, message: "hello" }),
-    { paid: { firstTime: false, daily: false }, reply: "alice reached Lv. 2!" }
+    { paid: { firstTime: false, daily: false, streak: 0 }, reply: "alice reached Lv. 2!" }
   );
 });
 
@@ -1102,7 +1102,9 @@ test("openDb upgrades a version 1 file on disk", async () => {
   assert.equal(kinerium.balanceOf("1"), 20);
 
   // Already in users before the first-time bonus existed: only the daily one.
-  assert.deepEqual(kinerium.recordVisit(alice), { firstTime: false, daily: true });
+  assert.deepEqual(kinerium.recordVisit(alice), {
+    firstTime: false, daily: true, streak: 0
+  });
   assert.equal(kinerium.balanceOf("1"), 20 + LOGIN_BONUS);
 });
 
@@ -1172,14 +1174,14 @@ test("chat: one message is recorded as a visit and then read as a command", asyn
   assert.deepEqual(
     await chatter.onMessage({ userId: "1", userName: "alice", message: "!balance" }),
     {
-      paid: { firstTime: true, daily: true },
+      paid: { firstTime: true, daily: true, streak: 0 },
       reply: firstLine("alice") + " / alice's balance: 3300 kinerium | Lv. 1, 55 XP (945 XP to Lv. 2)"
     }
   );
 
   assert.deepEqual(
     await chatter.onMessage({ userId: "1", userName: "alice", message: "just chatting" }),
-    { paid: { firstTime: false, daily: false }, reply: "" }
+    { paid: { firstTime: false, daily: false, streak: 0 }, reply: "" }
   );
 });
 
@@ -2916,4 +2918,269 @@ test("the rows that predate logins are listed, and can be filled in in bulk", ()
 
   // Setting the same login again changes nothing, so this can be re-run.
   assert.strictEqual(kinerium.setLogins([{ userId: "7", login: "seven" }]), 0);
+});
+
+// --- Turning up to a run of streams ---------------------------------------
+//
+// The streak is counted in streams, not calendar days: somebody who comes to
+// every stream keeps it whether that is daily or weekly. The daily login bonus
+// is untouched and still works with no stream on at all.
+
+const { STREAK_STEP, STREAK_GRACE_MS } = require("./kinerium");
+
+// What the streak bonus has paid this person, in the order it was paid.
+function streakPayments(db, userId) {
+  return db
+    .prepare(
+      `SELECT amount FROM point_events
+        WHERE user_id = ? AND event_type = 'streak_bonus' ORDER BY id`
+    )
+    .all(userId)
+    .map((row) => row.amount);
+}
+
+// A whole stream: on air, these people say something, off air.
+function stream(kinerium, clock, who, { minutes = 120 } = {}) {
+  kinerium.streamOnline({});
+  for (const userId of who) {
+    kinerium.recordVisit({ userId, userName: "u" + userId, login: "u" + userId });
+  }
+  clock.at += minutes * 60 * 1000;
+  kinerium.streamOffline({});
+}
+
+test("the first stream somebody turns up to pays one step", () => {
+  const { db, kinerium, clock } = fresh();
+  stream(kinerium, clock, ["9"]);
+
+  assert.deepEqual(streakPayments(db, "9"), [STREAK_STEP]);
+  assert.strictEqual(kinerium.streakOf("9"), 1);
+});
+
+test("the run grows by one step per stream in a row", () => {
+  const { db, kinerium, clock } = fresh();
+
+  for (let i = 0; i < 3; i++) {
+    stream(kinerium, clock, ["9"]);
+    clock.at += DAY;
+  }
+
+  assert.deepEqual(streakPayments(db, "9"), [100, 200, 300]);
+  assert.strictEqual(kinerium.streakOf("9"), 3);
+});
+
+test("ten streams in a row pays a thousand, as asked", () => {
+  const { db, kinerium, clock } = fresh();
+
+  for (let i = 0; i < 10; i++) {
+    stream(kinerium, clock, ["9"]);
+    clock.at += DAY;
+  }
+
+  assert.strictEqual(streakPayments(db, "9").at(-1), 1000);
+  assert.strictEqual(kinerium.streakOf("9"), 10);
+});
+
+test("a run counts streams, so a weekly one keeps it as well as a daily one", () => {
+  const { kinerium, clock } = fresh();
+
+  for (let i = 0; i < 4; i++) {
+    stream(kinerium, clock, ["9"]);
+    clock.at += 7 * DAY;
+  }
+
+  assert.strictEqual(kinerium.streakOf("9"), 4);
+});
+
+test("missing a stream starts the run again", () => {
+  const { db, kinerium, clock } = fresh();
+
+  stream(kinerium, clock, ["9"]);
+  clock.at += DAY;
+  stream(kinerium, clock, ["9"]);
+  clock.at += DAY;
+
+  // Somebody else turns up and this person does not.
+  stream(kinerium, clock, ["8"]);
+  clock.at += DAY;
+
+  stream(kinerium, clock, ["9"]);
+
+  assert.deepEqual(streakPayments(db, "9"), [100, 200, 100]);
+  assert.strictEqual(kinerium.streakOf("9"), 1);
+});
+
+test("the run bonus is paid once a stream, however much somebody says", () => {
+  const { db, kinerium } = fresh();
+  kinerium.streamOnline({});
+
+  for (let i = 0; i < 5; i++) {
+    kinerium.recordVisit({ userId: "9", userName: "u9", login: "u9" });
+  }
+
+  assert.deepEqual(streakPayments(db, "9"), [STREAK_STEP]);
+});
+
+test("chatting with no stream on pays nothing and breaks nothing", () => {
+  const { db, kinerium, clock } = fresh();
+
+  stream(kinerium, clock, ["9"]);
+  clock.at += DAY;
+
+  // Off air. The daily login bonus still works - that was asked for - but
+  // there is no stream to turn up to.
+  const paid = kinerium.recordVisit({ userId: "9", userName: "u9", login: "u9" });
+  assert.strictEqual(paid.daily, true);
+  assert.strictEqual(paid.streak, 0);
+
+  clock.at += DAY;
+  stream(kinerium, clock, ["9"]);
+
+  // The run continued: a day off air is not a stream missed.
+  assert.deepEqual(streakPayments(db, "9"), [100, 200]);
+});
+
+test("a stream starting after somebody has chatted all day still counts them", () => {
+  const { db, kinerium, clock } = fresh();
+
+  // Today's login bonus is already paid, off air.
+  kinerium.recordVisit({ userId: "9", userName: "u9", login: "u9" });
+  clock.at += 3 * 60 * 60 * 1000;
+
+  // Then the stream starts. The early return for "already paid today" must not
+  // skip the stream visit.
+  kinerium.streamOnline({});
+  const paid = kinerium.recordVisit({ userId: "9", userName: "u9", login: "u9" });
+
+  assert.strictEqual(paid.daily, false);
+  assert.strictEqual(paid.streak, 1);
+  assert.deepEqual(streakPayments(db, "9"), [STREAK_STEP]);
+});
+
+test("the daily bonus and the run bonus can be paid by the same message", () => {
+  const { kinerium } = fresh();
+  kinerium.streamOnline({});
+
+  const paid = kinerium.recordVisit({ userId: "9", userName: "u9", login: "u9" });
+  assert.deepEqual(paid, { firstTime: true, daily: true, streak: 1 });
+  assert.strictEqual(
+    kinerium.balanceOf("9"),
+    FIRST_TIME_BONUS + LOGIN_BONUS + STREAK_STEP
+  );
+});
+
+test("a reconnection inside the grace is the same stream", () => {
+  const { db, kinerium, clock } = fresh();
+
+  kinerium.streamOnline({});
+  kinerium.recordVisit({ userId: "9", userName: "u9", login: "u9" });
+
+  // The connection drops for two minutes, which Twitch reports as off air and
+  // then on air again.
+  clock.at += 60 * 1000;
+  kinerium.streamOffline({});
+  clock.at += 2 * 60 * 1000;
+  const back = kinerium.streamOnline({});
+
+  assert.strictEqual(back.continued, true);
+  assert.strictEqual(back.streamId, 1);
+
+  // Somebody there only for the second half is on the same stream, and the
+  // person from the first half is not paid twice.
+  kinerium.recordVisit({ userId: "8", userName: "u8", login: "u8" });
+  kinerium.recordVisit({ userId: "9", userName: "u9", login: "u9" });
+
+  assert.deepEqual(streakPayments(db, "9"), [STREAK_STEP]);
+  assert.deepEqual(streakPayments(db, "8"), [STREAK_STEP]);
+  assert.strictEqual(db.prepare("SELECT COUNT(*) n FROM streams").get().n, 1);
+});
+
+test("going on air again after the grace is a new stream", () => {
+  const { db, kinerium, clock } = fresh();
+
+  kinerium.streamOnline({});
+  kinerium.recordVisit({ userId: "9", userName: "u9", login: "u9" });
+  kinerium.streamOffline({});
+
+  clock.at += STREAK_GRACE_MS + 1;
+  const again = kinerium.streamOnline({});
+  assert.strictEqual(again.continued, false);
+
+  kinerium.recordVisit({ userId: "9", userName: "u9", login: "u9" });
+  assert.deepEqual(streakPayments(db, "9"), [100, 200]);
+  assert.strictEqual(db.prepare("SELECT COUNT(*) n FROM streams").get().n, 2);
+});
+
+test("the same on-air notification twice does not make two streams", () => {
+  const { db, kinerium } = fresh();
+
+  kinerium.streamOnline({ twitchId: "s1" });
+  const again = kinerium.streamOnline({ twitchId: "s1" });
+
+  assert.strictEqual(again.continued, true);
+  assert.strictEqual(db.prepare("SELECT COUNT(*) n FROM streams").get().n, 1);
+});
+
+test("a stream left open because its off-air was missed is closed by the next", () => {
+  const { db, kinerium, clock } = fresh();
+
+  kinerium.streamOnline({});
+  kinerium.recordVisit({ userId: "9", userName: "u9", login: "u9" });
+
+  // No streamOffline: the server was not running when it ended. Unhandled,
+  // every later stream would merge into this one and no run would advance.
+  clock.at += DAY;
+  const next = kinerium.streamOnline({});
+
+  assert.strictEqual(next.continued, false);
+  assert.strictEqual(db.prepare("SELECT COUNT(*) n FROM streams").get().n, 2);
+  assert.notStrictEqual(
+    db.prepare("SELECT ended_at FROM streams WHERE id = 1").get().ended_at,
+    null
+  );
+
+  kinerium.recordVisit({ userId: "9", userName: "u9", login: "u9" });
+  assert.deepEqual(streakPayments(db, "9"), [100, 200]);
+});
+
+test("off air with nothing on air changes nothing", () => {
+  const { db, kinerium } = fresh();
+  assert.strictEqual(kinerium.streamOffline({}), null);
+  assert.strictEqual(db.prepare("SELECT COUNT(*) n FROM streams").get().n, 0);
+});
+
+test("a process that restarts mid-stream picks the stream back up", () => {
+  const { db, kinerium, clock } = fresh();
+  kinerium.streamOnline({});
+  kinerium.recordVisit({ userId: "9", userName: "u9", login: "u9" });
+
+  // A second instance on the same database, as a restart would be.
+  const restarted = createKinerium(db, { now: () => clock.at });
+  restarted.recordVisit({ userId: "8", userName: "u8", login: "u8" });
+
+  assert.deepEqual(streakPayments(db, "8"), [STREAK_STEP]);
+  assert.strictEqual(db.prepare("SELECT COUNT(*) n FROM streams").get().n, 1);
+
+  // And the person already counted is not paid again by the new instance.
+  restarted.recordVisit({ userId: "9", userName: "u9", login: "u9" });
+  assert.deepEqual(streakPayments(db, "9"), [STREAK_STEP]);
+});
+
+test("every run bonus belongs to exactly one visit", () => {
+  const { db, kinerium, clock } = fresh();
+
+  for (let i = 0; i < 3; i++) {
+    stream(kinerium, clock, ["9", "8"]);
+    clock.at += DAY;
+  }
+
+  const visits = db
+    .prepare("SELECT COUNT(*) n FROM stream_visits WHERE bonus_event_id IS NOT NULL")
+    .get().n;
+  const events = db
+    .prepare("SELECT COUNT(*) n FROM point_events WHERE event_type = 'streak_bonus'")
+    .get().n;
+
+  assert.strictEqual(visits, 6);
+  assert.strictEqual(events, 6);
 });

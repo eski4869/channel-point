@@ -149,7 +149,13 @@ function createKineriumRoute({ video, weather, profiles }) {
     // every second, and the two ways kinerium moves by hand.
     status: barState,
     people: kinerium.findPeople,
-    gift: kinerium.gift
+    gift: kinerium.gift,
+
+    // The stream going on and off air, which is what a run of streams is
+    // counted in. Only a live stream is one: a rerun is not a stream somebody
+    // can turn up to.
+    streamOnline: kinerium.streamOnline,
+    streamOffline: kinerium.streamOffline
   };
 }
 

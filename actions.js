@@ -69,6 +69,8 @@ function createActions({
   wait,
   setRewardsPaused = null,
   operator = null,
+  streamOnline = () => ({ streamId: null, continued: false }),
+  streamOffline = () => null,
   log = () => {}
 }) {
   /// A reward whose only job is to play a video.
@@ -275,16 +277,30 @@ function createActions({
 
     // --- The stream going on and off air. ---
     //
-    // Nothing is done with either yet. They are here because the subscriptions
-    // cost no scope and the wiring is the part that is awkward to add later:
-    // an opening video on going live, and the run of streams somebody has
-    // turned up to, both hang off these two.
+    // What these are for is the run of streams somebody has turned up to: a
+    // streak counted in streams rather than calendar days, so coming to every
+    // stream keeps it whether that is daily or weekly. The opening video goes
+    // here too, when there is one.
     {
       name: "stream:online",
       on: { stream: "online" },
       async run(item) {
-        log(`stream: on air${item.type ? ` (${item.type})` : ""}`);
-        return "noted";
+        // Only a live stream is one somebody can turn up to. A rerun is a
+        // recording being played back, and a premiere an uploaded video.
+        if (item.type !== "live") {
+          log(`stream: on air as ${item.type} - not counted`);
+          return "ignored";
+        }
+
+        const { streamId, continued } = streamOnline({ twitchId: item.streamId });
+
+        log(
+          continued
+            ? `stream: back on air, still stream ${streamId}`
+            : `stream: on air, stream ${streamId}`
+        );
+
+        return continued ? "continued" : "started";
       }
     },
 
@@ -292,8 +308,13 @@ function createActions({
       name: "stream:offline",
       on: { stream: "offline" },
       async run() {
-        log("stream: off air");
-        return "noted";
+        const streamId = streamOffline();
+        log(
+          streamId === null
+            ? "stream: off air, but none was on"
+            : `stream: off air, stream ${streamId}`
+        );
+        return "ended";
       }
     },
 

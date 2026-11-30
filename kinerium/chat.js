@@ -1,6 +1,11 @@
 "use strict";
 
-const { FIRST_TIME_BONUS, LOGIN_BONUS, formatKinerium } = require("./kinerium");
+const {
+  FIRST_TIME_BONUS,
+  LOGIN_BONUS,
+  STREAK_STEP,
+  formatKinerium
+} = require("./kinerium");
 const { levelFor } = require("./level");
 const { handFor } = require("./janken");
 
@@ -8,8 +13,8 @@ const { handFor } = require("./janken");
 // somebody said something in chat happens here, in this order:
 //
 //   1. they are recorded as here today, and paid the first-time bonus if this
-//      is their first message ever and the login bonus if it is their first of
-//      the day;
+//      is their first message ever, the login bonus if it is their first of
+//      the day, and the streak bonus if it is their first of the stream;
 //   2. they are recorded as having said something this minute, which earns XP;
 //   3. the message is read as the streamer opening a prediction ("next area in
 //      1h"), as a janken hand (✊, ✌, ✋), or as a command, if it is any of
@@ -38,6 +43,14 @@ function createChat(kinerium, commands, predictions, cheers, janken) {
     }
     if (paid.daily) {
       bonuses.push(`the daily login bonus: +${formatKinerium(LOGIN_BONUS)}`);
+    }
+    if (paid.streak > 0) {
+      // Counted in streams, not days: coming to every stream keeps the run
+      // whether that is daily or weekly.
+      const run = paid.streak === 1
+        ? "for turning up"
+        : `for ${paid.streak} streams in a row`;
+      bonuses.push(`${run}: +${formatKinerium(STREAK_STEP * paid.streak)}`);
     }
     if (bonuses.length > 0) {
       said.push(

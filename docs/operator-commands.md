@@ -137,14 +137,45 @@ nobody could see" is the worst outcome available.
 
 ## The stream going on and off air
 
-`stream.online` and `stream.offline` are subscribed to and read, and the two
-actions they wake do nothing but log. Neither needs a scope, so they cost two
-rows in the subscription list.
+`stream.online` and `stream.offline` are subscribed to and read. Neither needs
+a scope. Only a `live` stream counts: a rerun is a recording being played back
+and a premiere an uploaded video, and neither is something to turn up to.
 
-They are here early because the wiring is the awkward part to add later, and
-two things hang off it: an opening video when the stream goes live, and a run
-of streams somebody has turned up to - a bonus counted in streams rather than
-calendar days, which needs to know when a stream was.
+An opening video on going live is not written yet.
+
+### The run of streams
+
+A streak counted in **streams, not calendar days**, so somebody who comes to
+every stream keeps it whether that is daily or weekly. It pays 100 for the
+first, 200 for the second in a row, 1000 at ten. No ceiling.
+
+The daily login bonus is untouched and still works with no stream on at all -
+that was asked for. The two are separate records of separate things: chatting
+off air pays the daily bonus, moves no run, and breaks none.
+
+`streams` and `stream_visits` mirror `daily_logins`: the primary key on
+`(stream_id, user_id)` is what decides "first message of this stream", the way
+`(user_id, day)` decides the day's. The streak itself is **never stored**, only
+counted back through the streams, the same way a balance is never stored - so
+it cannot drift from what happened.
+
+Two things about streams are not tidy and are handled rather than assumed away:
+
+- **A dropped connection.** Twitch reports off air and then on air again when
+  a connection falls over for a moment. Going on air within 30 minutes of going
+  off reopens the same stream, so a two-minute outage is not two streams and
+  nobody who was only there for the first half has their run broken by it. The
+  same comparison absorbs the same notification arriving twice.
+- **A missed off-air.** If the server was not running when a stream ended, that
+  stream stays open. Twitch saying "online" later than the grace is taken as
+  authoritative and the stale one is closed - without that, every later stream
+  would merge into it and no run would ever advance.
+
+The order inside `recordVisit` matters and is the one bug this grew: the stream
+visit has to be recorded **after** the first-time check, because recording it
+writes the person's row, and the first-time bonus is decided by whether that
+row exists. Recorded first, it told everybody who ever arrived during a stream
+that they were not new.
 
 ## What was dropped, and why
 

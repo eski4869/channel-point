@@ -609,6 +609,8 @@ function startTwitch() {
     wait: schedule.wait,
     setRewardsPaused: (titles, paused) => connection.setPaused(titles, paused),
     operator,
+    streamOnline: kinerium.streamOnline,
+    streamOffline: kinerium.streamOffline,
     log
   });
 
