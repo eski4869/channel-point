@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kinerium ranking</title>
+<style>
+  /* A fixed 180 x 1080 column in the top-left corner, whatever size the
+     Browser source is: the full height of a 1080p canvas. Set the source to
+     180 x 1080. Each person takes three lines: rank and name; XP,
+     which the ranking is in order of, and level; and kinerium redeemed. */
+  :root {
+    --panel: #000000;
+    --text: #f4f1ea;
+    --muted: #b9b4a8;
+    --accent: #f2c14e;
+    --gold: #f2c14e;
+    --silver: #d3dae2;
+    --bronze: #d89a66;
+    --line: rgba(255, 255, 255, 0.08);
+  }
+
+  html, body {
+    margin: 0;
+    background: transparent;
+    overflow: hidden;
+    font-family: "Segoe UI", "Noto Sans JP", sans-serif;
+    color: var(--text);
+  }
+
+  #panel {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: 180px;
+    height: 1080px;
+    padding: 14px 12px 10px;
+    background: var(--panel);
+  }
+
+  #title {
+    flex: none;
+    text-align: center;
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    line-height: 1.2;
+    color: var(--accent);
+  }
+
+  #title small {
+    display: block;
+    margin-top: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+
+  #board {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    margin-top: 10px;
+  }
+
+  .entry {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    min-height: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .entry.empty { opacity: 0.25; }
+
+  .top, .bottom {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .rank {
+    flex: none;
+    min-width: 36px;
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rank.r1 { color: var(--gold); }
+  .rank.r2 { color: var(--silver); }
+  .rank.r3 { color: var(--bronze); }
+
+  .name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .stat {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 42px;
+  }
+
+  .figure {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+  }
+
+  .value {
+    font-size: 16px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .unit {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .used .value { color: var(--accent); }
+
+  .level {
+    flex: none;
+    padding: 0 6px;
+    border: 1px solid rgba(242, 193, 78, 0.7);
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 20px;
+    color: var(--accent);
+  }
+</style>
+</head>
+<body>
+<div id="panel">
+  <div id="title">KINERIUM<br>RANKING<small>by XP</small></div>
+  <div id="board"></div>
+</div>
+<script>
+  const SLOTS = 10;
+
+  function span(className, text) {
+    const element = document.createElement("span");
+    element.className = className;
+    element.textContent = text;
+    return element;
+  }
+
+  function stat(className, value, unit, ...after) {
+    const div = document.createElement("div");
+    div.className = "stat " + className;
+    const figure = document.createElement("span");
+    figure.className = "figure";
+    figure.append(span("value", value.toLocaleString("en-US")), span("unit", unit));
+    div.append(figure, ...after);
+    return div;
+  }
+
+  function entry(row) {
+    const div = document.createElement("div");
+    div.className = "entry";
+    const top = document.createElement("div");
+    top.className = "top";
+
+    if (row === undefined) {
+      div.classList.add("empty");
+      top.append(span("rank", "-"), span("name", "-"));
+      div.append(top);
+      return div;
+    }
+
+    top.append(
+      span("rank" + (row.rank <= 3 ? " r" + row.rank : ""), "#" + row.rank),
+      span("name", row.userName)
+    );
+    div.append(
+      top,
+      stat("xp", row.xp, "XP", span("level", "Lv." + row.level)),
+      stat("used", row.used, "kinerium")
+    );
+    return div;
+  }
+
+  // The version of this page it was loaded at: when the server reports
+  // another, the page reloads itself.
+  let loadedVersion = null;
+
+  async function refresh() {
+    try {
+      const res = await fetch("/kinerium/ranking/state", { cache: "no-store" });
+      const { ranking, page } = await res.json();
+      loadedVersion ??= page;
+      if (page !== loadedVersion) {
+        location.reload();
+        return;
+      }
+      const board = document.getElementById("board");
+      board.replaceChildren(...Array.from({ length: SLOTS }, (_, i) => entry(ranking[i])));
+    } catch (error) {
+      // The server is restarting; keep showing what was there.
+    }
+  }
+
+  refresh();
+  setInterval(refresh, 5000);
+</script>
+</body>
+</html>

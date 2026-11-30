@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kinerium bar</title>
+<style>
+  /* A fixed 1216 x 140 strip in the top-left corner, for the space below the
+     game. What it shows, in order of priority:
+       1. something that just happened - a slot spin, a janken result, a race
+       2. an open janken round
+       3. an open race, taking bets
+       4. a prediction
+       5. the command list, a page at a time */
+  :root {
+    --panel: rgba(16, 18, 28, 0.88);
+    --text: #f4f1ea;
+    --muted: #b9b4a8;
+    --accent: #f2c14e;
+    --yes: #4fc3a1;
+    --no: #e8676b;
+    --chip: rgba(255, 255, 255, 0.08);
+  }
+
+  html, body {
+    margin: 0;
+    background: transparent;
+    overflow: hidden;
+    font-family: "Segoe UI", "Noto Sans JP", "Segoe UI Emoji", sans-serif;
+    color: var(--text);
+  }
+
+  #panel {
+    box-sizing: border-box;
+    display: flex;
+    align-items: stretch;
+    width: 1216px;
+    height: 140px;
+    padding: 12px 18px;
+    gap: 18px;
+    border-radius: 14px;
+    background: var(--panel);
+    border: 2px solid rgba(255, 255, 255, 0.85);
+  }
+
+  #label {
+    flex: none;
+    width: 186px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    border-right: 1px solid rgba(255, 255, 255, 0.12);
+  }
+
+  #label .kicker {
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    color: var(--accent);
+  }
+
+  #label .title {
+    margin-top: 2px;
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+  }
+
+  #label .next {
+    margin-top: 2px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+  }
+
+  #content {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    animation: fade-in 0.35s ease-out;
+  }
+
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: none; }
+  }
+
+  .rows { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .row .head { width: 84px; font-size: 14px; font-weight: 800; letter-spacing: 0.12em; color: var(--muted); }
+
+  .chip {
+    padding: 4px 12px;
+    border-radius: 10px;
+    background: var(--chip);
+    font-size: 22px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .chip small { margin-left: 6px; font-size: 15px; font-weight: 600; color: var(--muted); }
+  .price { color: var(--accent); font-weight: 800; font-size: 18px; margin-right: -2px; }
+
+  .big { font-size: 34px; font-weight: 800; line-height: 1.15; }
+  .muted { color: var(--muted); }
+  .gold { color: var(--accent); }
+  .grow { flex: 1; min-width: 0; }
+  .side { flex: none; text-align: right; }
+  .clock { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  /* slot */
+  .reels { display: flex; gap: 12px; margin: 0 24px; }
+  .reel {
+    width: 104px;
+    height: 104px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 14px;
+    background: #fdf8ec;
+    box-shadow: inset 0 -6px 0 rgba(0, 0, 0, 0.12);
+    font-size: 64px;
+  }
+  .reel.stopped { animation: land 0.25s ease-out; }
+  @keyframes land {
+    0%   { transform: translateY(-10px); }
+    60%  { transform: translateY(4px); }
+    100% { transform: none; }
+  }
+  .seven { color: #e8264d; font-weight: 900; font-family: "Segoe UI", sans-serif; }
+
+  /* janken */
+  .hand { font-size: 70px; width: 104px; text-align: center; }
+  .results { font-size: 22px; font-weight: 700; line-height: 1.35; }
+  .results .win { color: var(--yes); }
+  .results .lose { color: var(--no); }
+
+  /* prediction */
+  .bar { display: flex; height: 14px; margin-top: 8px; border-radius: 7px; overflow: hidden; background: rgba(255, 255, 255, 0.12); }
+  .bar div { transition: width 0.4s ease; }
+  .bar .yes { background: var(--yes); }
+  .bar .no { background: var(--no); }
+  .sides { display: flex; justify-content: space-between; margin-top: 4px; font-size: 18px; font-weight: 700; }
+  .sides .yes { color: var(--yes); }
+  .sides .no { color: var(--no); }
+
+  /* horse race: the runners before the off */
+  .runners { display: flex; gap: 10px; }
+  .runner { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border-radius: 12px; background: var(--chip); }
+  .runner img { height: 56px; width: 68px; object-fit: contain; }
+  .runner .name { font-size: 18px; font-weight: 700; white-space: nowrap; }
+  .runner .odds { font-size: 24px; font-weight: 800; color: var(--accent); }
+  .hint { margin-top: 6px; font-size: 16px; font-weight: 600; color: var(--muted); }
+
+  /* horse race: the race */
+  .track {
+    position: relative;
+    flex: 1;
+    align-self: stretch;
+    overflow: hidden;
+    border-radius: 10px;
+    background: linear-gradient(to bottom, rgba(255, 255, 255, 0.03), rgba(196, 150, 92, 0.22));
+  }
+  .finish {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 26px;
+    width: 8px;
+    background: repeating-linear-gradient(to bottom, #fff 0 8px, #1b1d26 8px 16px);
+    opacity: 0.85;
+  }
+  .lane { position: absolute; left: 0; display: flex; align-items: center; }
+  .lane img { height: 50px; width: 60px; object-fit: contain; animation: gallop 0.3s ease-in-out infinite alternate; }
+  .lane .tag {
+    margin-left: -6px;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: rgba(16, 18, 28, 0.8);
+    font-size: 14px;
+    font-weight: 800;
+  }
+  @keyframes gallop {
+    from { transform: translateY(0); }
+    to   { transform: translateY(-5px); }
+  }
+  .call {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    padding: 4px 16px;
+    border-radius: 12px;
+    background: rgba(16, 18, 28, 0.86);
+    font-size: 34px;
+    font-weight: 800;
+    z-index: 10;
+  }
+  .call .gold { margin-left: 10px; }
+
+  /* the winner, shown big once it is across the line */
+  .winner {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    background: rgba(16, 18, 28, 0.72);
+    z-index: 10;
+    animation: fade-in 0.3s ease-out;
+  }
+  .winner img {
+    height: 100px;
+    width: 120px;
+    object-fit: contain;
+    animation: pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) both, gallop 0.3s ease-in-out 0.6s infinite alternate;
+  }
+  .winner .what { font-size: 34px; font-weight: 800; white-space: nowrap; }
+  .winner .gold { margin-left: 12px; font-size: 40px; }
+  @keyframes pop {
+    from { transform: scale(0.3); opacity: 0; }
+    to   { transform: scale(1); opacity: 1; }
+  }
+</style>
+</head>
+<body>
+<div id="panel">
+  <div id="label"><div class="kicker">KINERIUM</div><div class="title" id="title"></div><div class="next" id="next"></div></div>
+  <div id="content"></div>
+</div>
+<script>
+  const SYMBOLS = { seven: "7", star: "⭐", bell: "🔔", lemon: "🍋", cherry: "🍒" };
+  const HANDS = { rock: "✊", paper: "✋", scissors: "✌️" };
+  const GAMES = { janken: "JANKEN", keiba: "RACE", prediction: "PREDICTION" };
+  const COMMAND_PAGE_MS = 7000;
+
+  let state = { janken: null, keiba: null, prediction: null, line: [], commands: null };
+  let offset = 0;               // server clock minus ours
+  const moments = [];           // things that just happened, played in turn
+  let playing = null;           // the one being played: { until, draw }
+  let shownKey = null;          // what the content was last built for
+
+  const now = () => Date.now() + offset;
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function clock(ms) {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    return (h > 0 ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0");
+  }
+
+  // Replaces what the bar shows. `key` says what it is, so the same scene is
+  // not rebuilt (and does not fade in again) every second.
+  function show(key, title, build) {
+    if (key === shownKey) return false;
+    shownKey = key;
+    document.getElementById("title").textContent = title;
+    const content = document.getElementById("content");
+    const fresh = el("div");
+    fresh.id = "content";
+    content.replaceWith(fresh);
+    build(fresh);
+    return true;
+  }
+
+  // --- the command list ---------------------------------------------------------
+
+  function commandPages(catalog) {
+    const free = el("div", "rows");
+    const row1 = el("div", "row");
+    row1.append(el("span", "head", "FREE"), ...catalog.free.map((c) => el("span", "chip", c)));
+    const row2 = el("div", "row");
+    row2.append(el("span", "head", "GAMES"), ...catalog.games.map((g) => {
+      const chip = el("span", "chip", g.command);
+      chip.append(el("small", null, g.note));
+      return chip;
+    }));
+    free.append(row1, row2);
+
+    const paid = el("div", "row");
+    for (const { cost, names } of catalog.paid) {
+      const chip = el("span", "chip");
+      chip.append(el("span", "price", String(cost)), " " + names.join(" "));
+      paid.append(chip);
+    }
+    const paidRows = el("div", "rows");
+    paidRows.append(paid);
+
+    return [["COMMANDS", free], ["EFFECTS", paidRows]];
+  }
+
+  function commandScene() {
+    if (state.commands === null) return;
+    const pages = commandPages(state.commands);
+    const page = Math.floor(now() / COMMAND_PAGE_MS) % pages.length;
+    const [title, node] = pages[page];
+    show("commands:" + page, title, (content) => content.append(node));
+  }
+
+  // --- a prediction -----------------------------------------------------------
+
+  function predictionScene(p) {
+    const key = "prediction:" + p.question + ":" + p.phase + ":" + (p.outcome ?? "");
+    show(key, "PREDICTION", (content) => {
+      const main = el("div", "grow");
+      main.append(el("div", "big", p.question.charAt(0).toUpperCase() + p.question.slice(1) + "?"));
+      main.append(el("div", "muted", ""));
+      const bar = el("div", "bar");
+      bar.append(el("div", "yes"), el("div", "no"));
+      const sides = el("div", "sides");
+      sides.append(el("span", "yes"), el("span", "no"));
+      main.append(bar, sides);
+      const side = el("div", "side clock");
+      content.append(main, side);
+    });
+
+    const content = document.getElementById("content");
+    const [main, side] = content.children;
+    const phase = main.children[1];
+    if (p.phase === "betting") {
+      phase.textContent = "Bet with !bet yes <amount> or !bet no <amount>";
+      side.textContent = clock(p.bettingEndsAt - now());
+    } else if (p.phase === "waiting") {
+      phase.textContent = "Betting closed - waiting for the game";
+      side.textContent = clock(p.deadlineAt - now());
+    } else {
+      phase.textContent = p.outcome === "void" ? "Cancelled: every bet was refunded" : "Right answers paid double";
+      side.textContent = p.outcome === "void" ? "-" : p.outcome.toUpperCase() + "!";
+    }
+
+    const total = p.yes.total + p.no.total;
+    const [yes, no] = main.querySelector(".bar").children;
+    yes.style.width = total === 0 ? "50%" : (100 * p.yes.total / total) + "%";
+    no.style.width = total === 0 ? "50%" : (100 * p.no.total / total) + "%";
+    const [yesText, noText] = main.querySelector(".sides").children;
+    yesText.textContent = `YES ${p.yes.total} kinerium (${p.yes.count})`;
+    noText.textContent = `NO ${p.no.total} kinerium (${p.no.count})`;
+  }
+
+  // --- an open janken round ---------------------------------------------------
+
+  function jankenOpenScene(j) {
+    show("janken-open", "JANKEN", (content) => {
+      const main = el("div", "grow");
+      const hands = el("div", "row");
+      hands.append(...["rock", "scissors", "paper"].map((hand) => el("span", "chip big", HANDS[hand])));
+      main.append(hands, el("div", "hint", "Post ✊, ✌ or ✋ in chat to play (100 kinerium)"));
+      const side = el("div", "side");
+      side.append(el("div", "clock"), el("div", "muted"));
+      content.append(main, side);
+    });
+    const side = document.getElementById("content").lastChild;
+    side.children[0].textContent = clock(j.closesAt - now());
+    side.children[1].textContent = j.players === 1 ? "1 player" : `${j.players} players`;
+  }
+
+  // --- an open race -----------------------------------------------------------
+
+  function formatOdds(odds) {
+    return Math.floor(odds / 10) + "." + (odds % 10) + "x";
+  }
+
+  function runnerImage(runner) {
+    const img = el("img");
+    img.src = runner.image;
+    img.alt = "";
+    return img;
+  }
+
+  function keibaOpenScene(k) {
+    show("keiba-open:" + k.closesAt, "RACE", (content) => {
+      const main = el("div", "grow");
+      const runners = el("div", "runners");
+      for (const runner of k.runners) {
+        const card = el("div", "runner");
+        const text = el("div");
+        text.append(el("div", "name", runner.number + " " + runner.name), el("div", "odds", formatOdds(runner.odds)));
+        card.append(runnerImage(runner), text);
+        runners.append(card);
+      }
+      main.append(runners, el("div", "hint", "Bet with !bet <runner> <amount>, for example !bet 2 100"));
+      const side = el("div", "side");
+      side.append(el("div", "clock"), el("div", "muted"));
+      content.append(main, side);
+    });
+    const side = document.getElementById("content").lastChild;
+    side.children[0].textContent = clock(k.closesAt - now());
+    side.children[1].textContent = (k.bets === 1 ? "1 bet" : `${k.bets} bets`) + ` · ${k.pool} kinerium`;
+  }
+
+  // --- moments: a slot spin, a janken result, a race ---------------------------
+
+  // A race the server has already decided: the winner crosses the line at
+  // startMs + runMs, the others a little after, each by a path of its own so
+  // the lead can change on the way. It takes showMs in all.
+  function raceMoment(event) {
+    const segments = 6;
+    const finishes = new Map([[event.winner, event.runMs]]);
+    let behind = event.runMs;
+    for (const runner of event.runners) {
+      if (runner.number === event.winner) continue;
+      behind += 200 + Math.random() * 400;
+      finishes.set(runner.number, behind);
+    }
+
+    let track;
+    let call;
+    show("race:" + Math.random(), "RACE", (content) => {
+      track = el("div", "track");
+      track.append(el("div", "finish"));
+      call = el("div", "call", "Ready...");
+      track.append(call);
+      content.append(track);
+    });
+
+    // The front of each runner (60px wide) reaches the finish line, 26px from
+    // the right, at its finish time. Each lane is 20px lower and in front of
+    // the one before.
+    const distance = track.clientWidth - 26 - 60;
+    event.runners.forEach((runner, i) => {
+      const lane = el("div", "lane");
+      lane.style.top = (i * 20) + "px";
+      lane.style.zIndex = String(i + 1);
+      const img = runnerImage(runner);
+      img.style.animationDelay = (-Math.random() * 0.3) + "s";
+      lane.append(img, el("span", "tag", String(runner.number)));
+      track.append(lane);
+
+      const weights = Array.from({ length: segments }, () => 0.6 + Math.random() * 0.8);
+      const sum = weights.reduce((a, b) => a + b, 0);
+      const keyframes = [{ transform: "translateX(0)", offset: 0 }];
+      let elapsed = 0;
+      weights.forEach((weight, j) => {
+        elapsed += weight / sum;
+        keyframes.push({
+          transform: `translateX(${(distance * (j + 1)) / segments}px)`,
+          offset: j === segments - 1 ? 1 : elapsed
+        });
+      });
+      lane.animate(keyframes, {
+        duration: finishes.get(runner.number),
+        delay: event.startMs,
+        fill: "both",
+        easing: "linear"
+      });
+    });
+
+    // Once it is across, the winner is shown big over the rest of the field.
+    const winner = event.runners.find((runner) => runner.number === event.winner);
+    setTimeout(() => { call.textContent = "GO!"; }, event.startMs);
+    setTimeout(() => { call.remove(); }, event.startMs + 800);
+    setTimeout(() => {
+      const shown = el("div", "winner");
+      const what = el("div", "what", winner.number + " " + winner.name + " wins!");
+      what.append(el("span", "gold", formatOdds(winner.odds)));
+      shown.append(runnerImage(winner), what);
+      track.append(shown);
+    }, event.startMs + event.runMs);
+
+    return event.showMs;
+  }
+
+  function slotMoment(event) {
+    const stops = [900, 1500, 2100];
+    const resultAt = 2600;
+    const total = 5000;
+    let reels;
+    show("slot:" + Math.random(), "SLOT", (content) => {
+      const who = el("div", "big", event.userName);
+      who.style.width = "260px";
+      who.style.overflow = "hidden";
+      who.style.textOverflow = "ellipsis";
+      who.style.whiteSpace = "nowrap";
+      const box = el("div", "reels");
+      reels = [0, 1, 2].map(() => el("div", "reel"));
+      box.append(...reels);
+      const result = el("div", "grow big");
+      content.append(who, box, result);
+    });
+
+    const symbols = Object.keys(SYMBOLS);
+    const face = (reel, symbol) => {
+      reel.textContent = SYMBOLS[symbol];
+      reel.classList.toggle("seven", symbol === "seven");
+    };
+    const started = performance.now();
+    const spin = setInterval(() => {
+      const t = performance.now() - started;
+      reels.forEach((reel, i) => {
+        if (t < stops[i]) face(reel, symbols[Math.floor(Math.random() * symbols.length)]);
+        else if (!reel.classList.contains("stopped")) {
+          face(reel, event.reels[i]);
+          reel.classList.add("stopped");
+        }
+      });
+      if (t >= resultAt) {
+        clearInterval(spin);
+        const result = document.getElementById("content").lastChild;
+        if (event.payout === 0) {
+          result.textContent = "no win";
+          result.className = "grow big muted";
+        } else if (event.gain === 0) {
+          result.textContent = event.payout + " back";
+          result.className = "grow big muted";
+        } else {
+          result.textContent = (event.gain > 0 ? "+" : "") + event.gain + " kinerium";
+          result.className = "grow big " + (event.gain > 0 ? "gold" : "muted");
+        }
+      }
+    }, 70);
+    return total;
+  }
+
+  function jankenMoment(event) {
+    const revealAt = 1400;
+    let hand;
+    let results;
+    show("janken-result:" + Math.random(), "JANKEN", (content) => {
+      hand = el("div", "hand");
+      results = el("div", "grow results");
+      content.append(hand, results);
+    });
+
+    const order = ["rock", "paper", "scissors"];
+    let i = 0;
+    const started = performance.now();
+    const roll = setInterval(() => {
+      if (performance.now() - started < revealAt) {
+        hand.textContent = HANDS[order[i++ % 3]];
+        return;
+      }
+      clearInterval(roll);
+      hand.textContent = HANDS[event.botHand];
+      results.replaceChildren(...describeJanken(event));
+    }, 90);
+    return event.showMs;
+  }
+
+  // One line per result - wins, losses, draws - each person with what they
+  // won or lost.
+  function describeJanken(event) {
+    if (event.results.length === 0) {
+      return [el("span", "muted", `The bot played ${event.botHand}. Nobody played.`)];
+    }
+    const lines = [];
+    const group = (result) => event.results.filter((r) => r.result === result);
+    const list = (plays, describe) => {
+      const shown = plays.slice(0, 5).map(describe).join(", ");
+      return plays.length > 5 ? `${shown} and ${plays.length - 5} more` : shown;
+    };
+    const winners = group("win");
+    const losers = group("lose");
+    const draws = group("draw");
+    if (winners.length > 0) {
+      lines.push(el("div", "win", `${HANDS[winners[0].hand]} wins: ${list(winners, (r) => `${r.userName} +${r.gain}`)}`));
+    }
+    if (losers.length > 0) {
+      lines.push(el("div", "lose", `${HANDS[losers[0].hand]} loses: ${list(losers, (r) => `${r.userName} ${r.gain}`)}`));
+    }
+    if (draws.length > 0) {
+      lines.push(el("div", "muted", `${HANDS[draws[0].hand]} draw: ${list(draws, (r) => r.userName)}`));
+    }
+    return lines;
+  }
+
+  // --- choosing what to show ------------------------------------------------
+
+  function render() {
+    document.getElementById("next").textContent = state.line.length === 0
+      ? ""
+      : "NEXT: " + state.line.map((game) => GAMES[game]).join(", ");
+
+    if (playing !== null && performance.now() < playing.until) return;
+    playing = null;
+
+    // A new version of this page waits until nothing is playing.
+    if (outdated && moments.length === 0) {
+      location.reload();
+      return;
+    }
+
+    const next = moments.shift();
+    if (next !== undefined) {
+      const ms = next.type === "slot" ? slotMoment(next)
+        : next.type === "race" ? raceMoment(next)
+        : jankenMoment(next);
+      playing = { until: performance.now() + ms };
+      return;
+    }
+
+    if (state.janken !== null) {
+      jankenOpenScene(state.janken);
+    } else if (state.keiba !== null) {
+      keibaOpenScene(state.keiba);
+    } else if (state.prediction !== null) {
+      predictionScene(state.prediction);
+    } else {
+      commandScene();
+    }
+  }
+
+  // The version of this page it was loaded at. When the server reports
+  // another, the page is out of date and reloads itself (see render).
+  let loadedVersion = null;
+  let outdated = false;
+
+  async function poll() {
+    try {
+      const res = await fetch("/kinerium/bar/state", { cache: "no-store" });
+      state = await res.json();
+      offset = state.now - Date.now();
+      loadedVersion ??= state.page;
+      outdated = state.page !== loadedVersion;
+    } catch (error) {
+      // The server is restarting; keep showing what was there.
+    }
+  }
+
+  const events = new EventSource("/kinerium/bar/events");
+  events.onmessage = (message) => {
+    moments.push(JSON.parse(message.data));
+    render();
+  };
+
+  poll();
+  setInterval(poll, 1000);
+  setInterval(render, 250);
+</script>
+</body>
+</html>

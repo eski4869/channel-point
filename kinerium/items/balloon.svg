@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- One balloon on its string. The stage tints each one a different colour. -->
+  <defs>
+    <radialGradient id="skin" cx="35%" cy="30%" r="75%">
+      <stop offset="0" stop-color="#ffb3c4"/>
+      <stop offset="0.55" stop-color="#ff4d78"/>
+      <stop offset="1" stop-color="#c41a4c"/>
+    </radialGradient>
+  </defs>
+  <path d="M256 330 Q236 380 268 420 Q300 460 262 506" fill="none" stroke="#f4f1ea" stroke-width="6" stroke-linecap="round"/>
+  <path d="M244 334 L268 334 L262 318 L250 318 Z" fill="#c41a4c"/>
+  <ellipse cx="256" cy="186" rx="120" ry="140" fill="url(#skin)" stroke="#ffffff" stroke-width="10"/>
+  <ellipse cx="206" cy="126" rx="30" ry="46" fill="#ffffff" opacity="0.55" transform="rotate(-24 206 126)"/>
+</svg>

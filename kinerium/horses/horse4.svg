@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" width="120" height="100">
+  <!-- A placeholder runner, facing right. Replace it with horse4.png (or .gif, .webp). -->
+  <g stroke="#1b1d26" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M22 44 C8 40 6 58 12 66" fill="none" stroke="#b8862a" stroke-width="7"/>
+    <path d="M34 62 L28 90" stroke="#b8862a" stroke-width="7"/>
+    <path d="M78 62 L86 90" stroke="#b8862a" stroke-width="7"/>
+    <ellipse cx="54" cy="52" rx="34" ry="18" fill="#f2c14e"/>
+    <path d="M44 62 L50 92" stroke="#f2c14e" stroke-width="8"/>
+    <path d="M70 62 L66 92" stroke="#f2c14e" stroke-width="8"/>
+    <path d="M76 44 L90 18 L104 22 L112 34 L104 40 L94 34 L88 52 Z" fill="#f2c14e"/>
+    <path d="M90 18 L82 26 L78 40" fill="none" stroke="#b8862a" stroke-width="6"/>
+    <circle cx="101" cy="27" r="2.5" fill="#1b1d26" stroke="none"/>
+    <rect x="42" y="36" width="22" height="22" rx="4" fill="#ffffff"/>
+  </g>
+  <text x="53" y="54" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="18" font-weight="800" fill="#1b1d26">4</text>
+</svg>

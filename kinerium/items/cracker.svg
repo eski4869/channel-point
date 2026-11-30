@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- A party popper: the tip at the bottom left, the open end at the top
+       right, where the confetti comes out. -->
+  <defs>
+    <linearGradient id="cone" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#ff9f43"/>
+      <stop offset="1" stop-color="#ff3d6e"/>
+    </linearGradient>
+    <clipPath id="body">
+      <path d="M70 450 L250 170 Q330 200 350 270 Z"/>
+    </clipPath>
+  </defs>
+  <path d="M70 450 L250 170 Q330 200 350 270 Z" fill="url(#cone)" stroke="#ffffff" stroke-width="12" stroke-linejoin="round"/>
+  <g clip-path="url(#body)" stroke="#fff3c4" stroke-width="22" opacity="0.9">
+    <path d="M120 300 L260 420"/>
+    <path d="M170 230 L320 360"/>
+    <path d="M215 175 L360 300"/>
+  </g>
+  <ellipse cx="300" cy="220" rx="62" ry="30" fill="#7a2442" stroke="#ffffff" stroke-width="10" transform="rotate(42 300 220)"/>
+  <g stroke-linecap="round">
+    <path d="M330 170 Q360 120 340 80" fill="none" stroke="#5b8def" stroke-width="12"/>
+    <path d="M360 200 Q420 170 440 120" fill="none" stroke="#4fc3a1" stroke-width="12"/>
+    <path d="M370 240 Q430 250 470 220" fill="none" stroke="#f2c14e" stroke-width="12"/>
+  </g>
+  <rect x="380" y="60" width="26" height="16" rx="3" fill="#f2c14e" transform="rotate(25 393 68)"/>
+  <rect x="440" y="160" width="26" height="16" rx="3" fill="#e8676b" transform="rotate(-20 453 168)"/>
+  <circle cx="300" cy="100" r="11" fill="#c77dff"/>
+  <circle cx="420" cy="290" r="11" fill="#5b8def"/>
+</svg>

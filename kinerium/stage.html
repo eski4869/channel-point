@@ -1,0 +1,778 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kinerium stage</title>
+<style>
+  /* The whole 1920 x 1080 canvas, transparent. Items chat sends appear here:
+     big ones in the middle one at a time, the others anywhere, together. */
+  html, body {
+    margin: 0;
+    width: 1920px;
+    height: 1080px;
+    background: transparent;
+    overflow: hidden;
+    font-family: "Segoe UI", "Noto Sans JP", sans-serif;
+  }
+
+  .big {
+    position: absolute;
+    left: 50%;
+    top: 46%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transform: translate(-50%, -50%);
+    animation: big-life var(--seconds) ease-in-out forwards;
+  }
+
+  /* Small enough to keep out of the way of the game. */
+  .big img {
+    width: 230px;
+    height: 230px;
+    object-fit: contain;
+    filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.45));
+  }
+
+  .big .caption {
+    margin-top: 6px;
+    padding: 4px 16px;
+    border-width: 2px;
+    font-size: 26px;
+  }
+
+  .caption {
+    margin-top: 10px;
+    padding: 8px 26px;
+    border-radius: 999px;
+    background: rgba(16, 18, 28, 0.78);
+    border: 3px solid rgba(242, 193, 78, 0.85);
+    color: #f4f1ea;
+    font-size: 44px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  .caption b { color: #f2c14e; }
+
+  /* Pops in, stays, fades out, over the item's seconds. */
+  @keyframes big-life {
+    0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.3); }
+    10%  { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+    16%  { transform: translate(-50%, -50%) scale(1); }
+    85%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(1.15); }
+  }
+
+  /* A caption on its own, for items that move instead of sitting in the middle. */
+  .caption.alone {
+    position: absolute;
+    left: 50%;
+    top: 80%;
+    transform: translate(-50%, -50%);
+    animation: caption-life var(--seconds) ease-in-out forwards;
+  }
+
+  @keyframes caption-life {
+    0%   { opacity: 0; transform: translate(-50%, -20%); }
+    10%  { opacity: 1; transform: translate(-50%, -50%); }
+    85%  { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  /* cake: bounces in, with sparkles twinkling around it. */
+  .big.bouncy { animation: bouncy-life var(--seconds) ease-in-out forwards; }
+
+  @keyframes bouncy-life {
+    0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.2); }
+    8%   { opacity: 1; transform: translate(-50%, -50%) scale(1.18); }
+    13%  { transform: translate(-50%, -50%) scale(0.92); }
+    18%  { transform: translate(-50%, -50%) scale(1.05); }
+    23%  { transform: translate(-50%, -50%) scale(1); }
+    85%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(1.15); }
+  }
+
+  .sparkle {
+    position: absolute;
+    width: 30px;
+    height: 30px;
+    margin: -15px 0 0 -15px;
+    background: radial-gradient(circle, #ffffff 0%, #fff3b0 40%, #f2c14e 70%);
+    clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
+    animation: twinkle 0.9s ease-in-out infinite both;
+  }
+
+  @keyframes twinkle {
+    0%   { opacity: 0; transform: scale(0.2) rotate(0deg); }
+    50%  { opacity: 1; transform: scale(1) rotate(45deg); }
+    100% { opacity: 0; transform: scale(0.2) rotate(90deg); }
+  }
+
+  /* hanabi: a streak rises to a point, then the burst opens there. */
+  .burst {
+    position: absolute;
+    width: 0;
+    height: 0;
+  }
+
+  .burst .streak {
+    position: absolute;
+    left: -3px;
+    top: 0;
+    width: 6px;
+    height: 110px;
+    border-radius: 3px;
+    background: linear-gradient(to bottom, #fff6c8, rgba(255, 210, 120, 0));
+    animation: streak 0.5s ease-out both;
+  }
+
+  @keyframes streak {
+    0%   { opacity: 0; transform: translateY(560px); }
+    8%   { opacity: 1; }
+    90%  { opacity: 1; }
+    100% { opacity: 0; transform: translateY(0); }
+  }
+
+  .burst img {
+    position: absolute;
+    left: -200px;
+    top: -200px;
+    width: 400px;
+    height: 400px;
+    animation: burst 1.6s ease-out both;
+  }
+
+  @keyframes burst {
+    0%   { opacity: 0; transform: scale(0.1) rotate(0deg); }
+    12%  { opacity: 1; }
+    60%  { opacity: 1; transform: scale(1.1) rotate(25deg); }
+    100% { opacity: 0; transform: scale(1.35) rotate(40deg); }
+  }
+
+  /* rocket: any number can fly at once, each straight across the screen on
+     its own diagonal (set by script), wobbling, with the sender's name riding
+     along under it. */
+  .rocket {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .rocket .flip.mirrored { transform: scaleX(-1); }
+
+  .rocket img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.45));
+    animation: wobble 0.3s ease-in-out infinite alternate;
+  }
+
+  .rocket .tag, .floater .tag {
+    margin-top: -22px;
+    padding: 3px 16px;
+    border-radius: 999px;
+    background: rgba(16, 18, 28, 0.78);
+    border: 2px solid rgba(242, 193, 78, 0.8);
+    color: #f4f1ea;
+    font-size: 30px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  @keyframes wobble {
+    from { transform: rotate(-4deg); }
+    to   { transform: rotate(4deg); }
+  }
+
+  .spark {
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #fff6c8 0%, #ffb13b 55%, rgba(255, 80, 0, 0) 75%);
+    animation: spark 0.9s ease-out forwards;
+  }
+
+  @keyframes spark {
+    0%   { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: translate(-30px, 40px) scale(0.2); }
+  }
+
+  /* cracker: one popper somewhere along the bottom, pointing up and in. */
+  .popper {
+    position: absolute;
+    width: 180px;
+    height: 180px;
+    animation: popper-life var(--seconds) ease-out forwards;
+  }
+
+  .popper .flip { width: 100%; height: 100%; }
+  .popper.mirrored .flip { transform: scaleX(-1); }
+
+  .popper img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.45));
+  }
+
+  /* Pops up with a kick as it goes off, then fades. */
+  @keyframes popper-life {
+    0%   { opacity: 0; transform: scale(0.5); }
+    6%   { opacity: 1; transform: scale(1.2); }
+    12%  { transform: scale(1); }
+    80%  { opacity: 1; }
+    100% { opacity: 0; transform: scale(0.95); }
+  }
+
+  .flash {
+    position: absolute;
+    width: 240px;
+    height: 240px;
+    margin: -120px 0 0 -120px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(255, 240, 180, 0.6) 35%, rgba(255, 255, 255, 0) 70%);
+    animation: flash 0.4s ease-out forwards;
+  }
+
+  @keyframes flash {
+    from { opacity: 1; transform: scale(0.2); }
+    to   { opacity: 0; transform: scale(1.6); }
+  }
+
+  /* Confetti and streamers: each flies on a path of its own (set by script). */
+  .confetti {
+    position: absolute;
+    left: 0;
+    top: 0;
+    border-radius: 2px;
+  }
+
+  .cheer-tag {
+    position: absolute;
+    padding: 3px 16px;
+    border-radius: 999px;
+    background: rgba(16, 18, 28, 0.78);
+    border: 2px solid rgba(242, 193, 78, 0.8);
+    color: #f4f1ea;
+    font-size: 30px;
+    font-weight: 700;
+    white-space: nowrap;
+    transform: translateX(-50%);
+    animation: tag-life var(--seconds) ease-in-out forwards;
+  }
+
+  @keyframes tag-life {
+    0%   { opacity: 0; }
+    10%  { opacity: 1; }
+    85%  { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  /* throw: thrown up at the screen on a path of its own (set by script),
+     squashed as it hits, then wobbling where it stuck. */
+  .thrown { position: absolute; left: 0; top: 0; }
+  .thrown .squash { width: 100%; height: 100%; }
+
+  .thrown img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.45));
+  }
+
+  @keyframes jiggle {
+    from { transform: rotate(-9deg) scale(1.03); }
+    to   { transform: rotate(9deg) scale(0.97); }
+  }
+
+  /* word: big letters with a dark outline, so they read on anything. */
+  .word {
+    display: inline-block;
+    padding: 0 10px;
+    font-size: 84px;
+    font-weight: 900;
+    line-height: 1.15;
+    white-space: nowrap;
+    text-shadow:
+      3px 3px 0 #1b1d26, -3px 3px 0 #1b1d26, 3px -3px 0 #1b1d26, -3px -3px 0 #1b1d26,
+      0 3px 0 #1b1d26, 0 -3px 0 #1b1d26, 3px 0 0 #1b1d26, -3px 0 0 #1b1d26,
+      0 10px 22px rgba(0, 0, 0, 0.5);
+  }
+
+  .flash.small {
+    width: 150px;
+    height: 150px;
+    margin: -75px 0 0 -75px;
+  }
+
+
+  /* penlight: a row of them rising from the bottom (set by script), waving
+     from side to side together like a crowd cheering. */
+  .penlight {
+    position: absolute;
+    top: 1080px;
+    width: 60px;
+    height: 300px;
+  }
+
+  .penlight img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transform-origin: 50% 100%;
+    animation: wave 0.55s ease-in-out infinite alternate;
+  }
+
+  @keyframes wave {
+    from { transform: rotate(-18deg); }
+    to   { transform: rotate(18deg); }
+  }
+
+  /* balloon: rising from the bottom and swaying. */
+  .floater {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .floater img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    transform-origin: 50% 100%;
+    animation: sway 1.8s ease-in-out infinite alternate;
+  }
+
+  @keyframes sway {
+    from { transform: rotate(-6deg); }
+    to   { transform: rotate(6deg); }
+  }
+</style>
+</head>
+<body>
+<script>
+  // How each item reads in "alice sent ___!".
+  const NAMES = { cake: "a cake", hanabi: "hanabi" };
+
+  const CONFETTI = ["#f2c14e", "#e8676b", "#5b8def", "#4fc3a1", "#c77dff", "#ff9f43", "#ffffff"];
+
+  // Big items take the middle one at a time, in the order they were sent.
+  const bigQueue = [];
+  let bigShowing = false;
+
+  function element(tag, className) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    return node;
+  }
+
+  function showFor(node, seconds) {
+    node.style.setProperty("--seconds", seconds + "s");
+    document.body.append(node);
+    return new Promise((resolve) => setTimeout(() => {
+      node.remove();
+      resolve();
+    }, seconds * 1000));
+  }
+
+  function between(low, high) {
+    return low + Math.random() * (high - low);
+  }
+
+  function caption(event) {
+    const box = element("div", "caption");
+    const who = element("b");
+    who.textContent = event.userName;
+    box.append(who, ` sent ${NAMES[event.item] ?? event.item}!`);
+    return box;
+  }
+
+  // The sender's name on its own, centred on (x, y), for `seconds`.
+  function nameTag(event, x, y, seconds) {
+    const tag = element("div", "cheer-tag");
+    tag.textContent = event.userName;
+    tag.style.left = Math.round(x) + "px";
+    tag.style.top = Math.round(y) + "px";
+    showFor(tag, seconds);
+  }
+
+  // --- confetti ----------------------------------------------------------------
+
+  // One piece of confetti - or a streamer, long and thin - starting at (x, y)
+  // and flown along `keyframes`.
+  function confetti(x, y, keyframes, ms, { streamer = false, big = false } = {}) {
+    const piece = element("div", "confetti");
+    const scale = big ? 1.6 : 1;
+    piece.style.width = Math.round((streamer ? 9 : between(10, 16)) * scale) + "px";
+    piece.style.height = Math.round((streamer ? between(90, 130) : between(14, 24)) * scale) + "px";
+    piece.style.background = CONFETTI[Math.floor(Math.random() * CONFETTI.length)];
+    piece.style.left = Math.round(x) + "px";
+    piece.style.top = Math.round(y) + "px";
+    document.body.append(piece);
+
+    const delay = between(0, 80);
+    piece.animate(keyframes, { duration: ms, delay, fill: "both" });
+    setTimeout(() => piece.remove(), ms + delay);
+  }
+
+  function spin() {
+    return between(360, 1080) * (Math.random() < 0.5 ? -1 : 1);
+  }
+
+  // Confetti bursting out of (x, y) towards `aim` degrees (0 is right, -90 up),
+  // give or take `spread`: it flies out fast, then flutters down.
+  function burst(x, y, { aim, spread, count, reach, seconds, big = false }) {
+    for (let i = 0; i < count; i++) {
+      const angle = (aim + between(-spread, spread)) * Math.PI / 180;
+      const far = between(reach * 0.45, reach);
+      const dx = Math.cos(angle) * far;
+      const dy = Math.sin(angle) * far;
+      const fall = between(reach * 0.4, reach * 0.65);
+      const turn = spin();
+      confetti(x, y, [
+        { transform: "translate(0, 0) rotate(0deg)", opacity: 1, easing: "cubic-bezier(0.1, 0.7, 0.3, 1)" },
+        { transform: `translate(${dx}px, ${dy}px) rotate(${turn / 3}deg)`, opacity: 1, offset: 0.35, easing: "cubic-bezier(0.4, 0, 1, 1)" },
+        { transform: `translate(${dx * 1.15}px, ${dy + fall}px) rotate(${turn}deg)`, opacity: 0 }
+      ], seconds * 1000 * between(0.8, 1), { streamer: i % 8 === 0, big });
+    }
+  }
+
+  // --- big items ---------------------------------------------------------------
+
+  // The image pops in, in the middle, with the caption under it.
+  function pop(event, className) {
+    const box = element("div", className);
+    const image = element("img");
+    image.src = event.image;
+    box.append(image, caption(event));
+    return showFor(box, event.seconds);
+  }
+
+  // cake: bounces in in the middle, small enough to keep out of the way of the
+  // game, with a few sparkles twinkling around it and a little confetti
+  // popping out of it.
+  function cake(event) {
+    const shows = [pop(event, "big bouncy")];
+    for (let i = 0; i < 8; i++) {
+      const sparkle = element("div", "sparkle");
+      const angle = between(0, 2 * Math.PI);
+      const far = between(150, 220);
+      sparkle.style.left = Math.round(960 + Math.cos(angle) * far * 1.2) + "px";
+      sparkle.style.top = Math.round(480 + Math.sin(angle) * far) + "px";
+      sparkle.style.animationDelay = between(0.3, 1.2).toFixed(2) + "s";
+      sparkle.style.animationDuration = between(0.7, 1.1).toFixed(2) + "s";
+      shows.push(showFor(sparkle, event.seconds));
+    }
+    setTimeout(() => burst(960, 450, { aim: -90, spread: 70, count: 30, reach: 380, seconds: 2 }), 400);
+    return Promise.all(shows);
+  }
+
+  // hanabi: six bursts in turn at places across the upper screen, each a
+  // different colour, while the caption stays near the bottom.
+  function hanabi(event) {
+    const shows = [showFor(Object.assign(caption(event), { className: "caption alone" }), event.seconds)];
+    const bursts = 6;
+    for (let i = 0; i < bursts; i++) {
+      const burst = element("div", "burst");
+      burst.style.left = Math.round(260 + Math.random() * 1400) + "px";
+      burst.style.top = Math.round(170 + Math.random() * 420) + "px";
+      burst.style.filter = `hue-rotate(${Math.round(Math.random() * 360)}deg)`;
+      const delay = i * 0.6;
+      const streak = element("div", "streak");
+      streak.style.animationDelay = delay + "s";
+      const image = element("img");
+      image.src = event.image;
+      image.style.animationDelay = delay + 0.5 + "s";
+      burst.append(streak, image);
+      shows.push(showFor(burst, event.seconds));
+    }
+    return Promise.all(shows);
+  }
+
+  // --- items that do not wait their turn ---------------------------------------
+
+  // rocket: straight across the whole screen on the diagonal, from below one
+  // bottom corner to beyond the opposite top corner, as big as a big item.
+  // Start, angle and speed vary a little, so several in the air together each
+  // take their own line, trailing sparks.
+  function rocket(event) {
+    const size = Math.round(between(300, 340));
+    const ms = Math.round(event.seconds * 1000 * between(0.85, 1.1));
+    const mirrored = Math.random() < 0.5;
+
+    // Worked out flying left to right, then mirrored for the other way.
+    const x0 = between(-460, -180);
+    const y0 = 1080 + between(0, 160);
+    const x1 = 1920 + between(-120, 120);
+    const y1 = -size - between(40, 360);
+    const path = [[x0, y0], [x1, y1]]
+      .map(([x, y]) => [mirrored ? 1920 - x - size : x, y]);
+
+    const box = element("div", "rocket");
+    box.style.width = size + "px";
+    const flip = element("div", "flip" + (mirrored ? " mirrored" : ""));
+    flip.style.width = size + "px";
+    flip.style.height = size + "px";
+    const image = element("img");
+    image.src = event.image;
+    flip.append(image);
+    box.append(flip);
+    // Bought with !rocket, it carries the buyer's name; a free one from gg
+    // carries none.
+    if (event.userName) {
+      const tag = element("div", "tag");
+      tag.textContent = event.userName;
+      box.append(tag);
+    }
+    document.body.append(box);
+
+    box.animate(
+      path.map(([x, y]) => ({ transform: `translate(${Math.round(x)}px, ${Math.round(y)}px)` })),
+      { duration: ms, easing: "cubic-bezier(0.45, 0.05, 0.55, 0.95)", fill: "forwards" }
+    );
+
+    // Its tail is at the lower corner it points away from.
+    const trail = setInterval(() => {
+      const r = flip.getBoundingClientRect();
+      const spark = element("div", "spark");
+      spark.style.left = Math.round(r.left + r.width * (mirrored ? 0.78 : 0.22) + between(-12, 12)) + "px";
+      spark.style.top = Math.round(r.top + r.height * 0.78 + between(-12, 12)) + "px";
+      showFor(spark, 0.9);
+    }, 45);
+
+    setTimeout(() => {
+      clearInterval(trail);
+      box.remove();
+    }, ms);
+  }
+
+  // Something rising from below the screen to beyond its top, swaying, its
+  // own size wide.
+  function floatUp(event, { x, size, delay, rise, drift, filter }) {
+    const box = element("div", "floater");
+    box.style.width = size + "px";
+    const image = element("img");
+    image.src = event.image;
+    image.style.filter = filter;
+    image.style.animationDelay = -between(0, 1.8).toFixed(2) + "s";
+    box.append(image);
+    document.body.append(box);
+
+    box.animate([
+      { transform: `translate(${Math.round(x)}px, 1100px)` },
+      { transform: `translate(${Math.round(x + drift)}px, ${Math.round(-size * 1.5)}px)` }
+    ], { duration: rise, delay, easing: "cubic-bezier(0.3, 0.1, 0.6, 1)", fill: "both" });
+    setTimeout(() => box.remove(), delay + rise);
+  }
+
+  // throw: `count` of the item thrown in a quick volley from one place below
+  // the screen. Each flies up spinning and growing as it comes, hits the
+  // screen with a squash and a flash, sticks there wobbling, then drops away.
+  // The sender's name shows where the first one hit.
+  const FLIGHT_MS = 550;
+  const STICK_MS = 1000;
+  const DROP_MS = 750;
+
+  function thrown(event) {
+    const from = between(240, 1680);
+    for (let i = 0; i < event.count; i++) {
+      setTimeout(() => {
+        const size = Math.round(between(140, 180));
+        const image = element("img");
+        image.src = event.image;
+        throwOne(event, from, i === 0, image, size, size);
+      }, i * 140);
+    }
+  }
+
+  // word: the words said - "こんばんは" - in big letters of a colour of their
+  // own, thrown at the screen the same way. Free, it carries no name.
+  function word(event) {
+    const text = element("div", "word");
+    text.textContent = event.text;
+    text.style.color = `hsl(${Math.round(between(0, 360))}, 90%, 72%)`;
+
+    // Measured before it flies, to aim it.
+    text.style.position = "absolute";
+    document.body.append(text);
+    const { width, height } = text.getBoundingClientRect();
+    text.remove();
+    text.style.position = "";
+
+    throwOne(event, between(240, 1680), false, text, Math.ceil(width), Math.ceil(height));
+  }
+
+  // Throws `content`, `width` by `height`, from `from` below the screen.
+  function throwOne(event, from, named, content, width, height) {
+    const x0 = from + between(-80, 80) - width / 2;
+    const x1 = Math.min(1920 - width - 60, Math.max(60, from + between(-420, 420) - width / 2));
+    const y1 = between(160, 560);
+    const turn = (Math.random() < 0.5 ? -1 : 1) * 360 + between(-14, 14);
+    const total = FLIGHT_MS + STICK_MS + DROP_MS;
+
+    const box = element("div", "thrown");
+    box.style.width = width + "px";
+    box.style.height = height + "px";
+    const squash = element("div", "squash");
+    squash.append(content);
+    box.append(squash);
+    document.body.append(box);
+
+    box.animate([
+      { transform: `translate(${Math.round(x0)}px, 1120px) rotate(0deg) scale(0.35)`, easing: "cubic-bezier(0.2, 0.75, 0.35, 1)" },
+      { transform: `translate(${Math.round(x1)}px, ${Math.round(y1)}px) rotate(${turn}deg) scale(1)`, offset: FLIGHT_MS / total },
+      { transform: `translate(${Math.round(x1)}px, ${Math.round(y1 + 14)}px) rotate(${turn}deg) scale(1)`, offset: (FLIGHT_MS + STICK_MS) / total, easing: "cubic-bezier(0.5, 0, 1, 0.6)" },
+      { transform: `translate(${Math.round(x1 + between(-120, 120))}px, 1200px) rotate(${Math.round(turn + between(-200, 200))}deg) scale(1)` }
+    ], { duration: total, fill: "both" });
+
+    // The hit: squashed flat against the screen, springing back, then wobbling.
+    squash.animate([
+      { transform: "scale(1, 1)" },
+      { transform: "scale(1.3, 0.72)" },
+      { transform: "scale(0.86, 1.14)" },
+      { transform: "scale(1.06, 0.95)" },
+      { transform: "scale(1, 1)" }
+    ], { duration: 320, delay: FLIGHT_MS, easing: "ease-out" });
+    content.style.animation = `jiggle 0.14s ease-in-out ${FLIGHT_MS + 280}ms 6 alternate`;
+
+    setTimeout(() => {
+      const flash = element("div", "flash small");
+      flash.style.left = Math.round(x1 + width / 2) + "px";
+      flash.style.top = Math.round(y1 + height / 2) + "px";
+      showFor(flash, 0.4);
+      if (named) {
+        nameTag(event, x1 + width / 2, y1 + height + 6, (STICK_MS + 300) / 1000);
+      }
+    }, FLIGHT_MS);
+    setTimeout(() => box.remove(), total);
+  }
+
+  // cracker: one popper goes off somewhere along the bottom of the screen,
+  // pointing up and in towards the middle, with a flash at its open end and a
+  // small burst of confetti. One on its own is small: it takes several at once
+  // to make a noise.
+  function cracker(event) {
+    const size = 180;
+    const left = Math.round(between(40, 1920 - 40 - size));
+    const top = 1080 - size - 10;
+    // On the left of the screen it points up and right; on the right, up and left.
+    const right = left + size / 2 > 960;
+    const popper = element("div", "popper" + (right ? " mirrored" : ""));
+    popper.style.left = left + "px";
+    popper.style.top = top + "px";
+    const flip = element("div", "flip");
+    const image = element("img");
+    image.src = event.image;
+    flip.append(image);
+    popper.append(flip);
+    // The popper itself goes soon after it has gone off, a third of the way
+    // in; the confetti flutters on.
+    showFor(popper, event.seconds / 3);
+
+    // The open end of the popper in the picture.
+    const mouthX = right ? left + size * (1 - 0.59) : left + size * 0.59;
+    const mouthY = top + size * 0.43;
+    const flash = element("div", "flash small");
+    flash.style.left = Math.round(mouthX) + "px";
+    flash.style.top = Math.round(mouthY) + "px";
+    showFor(flash, 0.4);
+
+    burst(mouthX, mouthY, { aim: right ? -120 : -60, spread: 22, count: 36, reach: 650, seconds: 2.4 });
+  }
+
+  // balloon: three balloons in different colours rise slowly from the
+  // bottom, swaying.
+  function balloon(event) {
+    const middle = between(400, 1520);
+    for (let i = 0; i < 3; i++) {
+      const size = Math.round(between(140, 190));
+      const delay = i === 0 ? 0 : between(150, 900);
+      floatUp(event, {
+        x: middle + between(-220, 220) - size / 2,
+        size,
+        delay,
+        rise: event.seconds * 1000 * between(0.8, 1) - delay,
+        drift: between(-120, 120),
+        filter: `hue-rotate(${Math.round(between(0, 360))}deg) drop-shadow(0 8px 16px rgba(0, 0, 0, 0.4))`
+      });
+    }
+  }
+
+  // penlight: fourteen penlights, each its own colour, rise from the bottom of
+  // the screen in a row, wave from side to side together like a crowd
+  // cheering, and sink away.
+  function penlight(event) {
+    const count = 14;
+    const ms = event.seconds * 1000;
+    for (let i = 0; i < count; i++) {
+      const box = element("div", "penlight");
+      box.style.left = Math.round((1920 * (i + 0.5)) / count - 30 + between(-30, 30)) + "px";
+      const image = element("img");
+      image.src = event.image;
+      image.style.filter = `drop-shadow(0 0 14px #ff4fa3) hue-rotate(${Math.round(between(0, 360))}deg)`;
+      // Nearly, not quite, together.
+      image.style.animationDelay = between(-0.08, 0.08).toFixed(2) + "s";
+      box.append(image);
+      document.body.append(box);
+
+      const shown = Math.round(between(220, 290));
+      const delay = between(0, 150);
+      box.animate([
+        { transform: "translateY(0)", easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" },
+        { transform: `translateY(${-shown}px)`, offset: 0.12 },
+        { transform: `translateY(${-shown}px)`, offset: 0.85, easing: "ease-in" },
+        { transform: "translateY(0)" }
+      ], { duration: ms, delay, fill: "both" });
+      setTimeout(() => box.remove(), ms + delay);
+    }
+  }
+
+  // How each style of big item is shown.
+  const SHOWS = { cake, hanabi };
+
+  // How each style of item that does not wait its turn is shown.
+  const TOGETHER = { throw: thrown, word, rocket, cracker, balloon, penlight };
+
+  async function playBigQueue() {
+    if (bigShowing) return;
+    bigShowing = true;
+    while (bigQueue.length > 0) {
+      const event = bigQueue.shift();
+      await SHOWS[event.style](event);
+    }
+    bigShowing = false;
+  }
+
+  // The version of this page it was loaded at: the server reports the
+  // current one now and then, and when it is another, the page reloads itself.
+  let loadedVersion = null;
+
+  const events = new EventSource("/kinerium/stage/events");
+  events.onmessage = (message) => {
+    const event = JSON.parse(message.data);
+    if (event.type === "page") {
+      loadedVersion ??= event.version;
+      if (event.version !== loadedVersion) location.reload();
+      return;
+    }
+
+    if (event.big) {
+      bigQueue.push(event);
+      playBigQueue();
+    } else {
+      TOGETHER[event.style](event);
+    }
+  };
+</script>
+</body>
+</html>

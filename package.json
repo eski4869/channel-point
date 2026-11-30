@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test kinerium/kinerium.test.js twitch/twitch.test.js",
+    "twitch-login": "node bin/twitch-login.js",
+    "twitch-rewards": "node bin/twitch-rewards.js",
+    "twitch-check": "node bin/twitch-check.js",
+    "twitch-migrate": "node bin/twitch-reward-migrate.js"
   }
 }

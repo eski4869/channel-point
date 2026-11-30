@@ -1,9 +1,15 @@
 node_modules/
 *.log
 
+# Twitch credentials. Access and refresh tokens for both accounts: the one
+# file here that would matter if it left this machine.
+twitch-tokens.json
+twitch-tokens.json.tmp
+
 # Runtime state
 state.json
 *.state
+kinerium.db*
 
 # Local video assets
 videos/**/*.mp4
@@ -14,3 +20,9 @@ videos/**/*.avi
 
 # Keep video category folders in git
 !videos/**/.gitkeep
+
+# This machine's own ports and addresses (see config.js)
+config.local.json
+
+# Exported channel point reward settings (see bin/twitch-reward-migrate.js)
+reward-backup.json

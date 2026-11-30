@@ -35,3 +35,23 @@ movie.addEventListener("ended", () => {
 });
 
 setInterval(playNext, 300);
+
+// The version of this page it was loaded at. When the server reports another,
+// the page reloads itself - between videos, never during one.
+let loadedVersion = null;
+
+async function checkVersion() {
+  try {
+    const res = await fetch("/overlay-version?t=" + Date.now());
+    const version = await res.json();
+    loadedVersion ??= version;
+    if (version !== loadedVersion && !isPlaying) {
+      location.reload();
+    }
+  } catch (error) {
+    // The server is restarting; ask again next time.
+  }
+}
+
+checkVersion();
+setInterval(checkVersion, 5000);
