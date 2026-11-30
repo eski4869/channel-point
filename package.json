@@ -8,6 +8,7 @@
     "twitch-login": "node bin/twitch-login.js",
     "twitch-rewards": "node bin/twitch-rewards.js",
     "twitch-check": "node bin/twitch-check.js",
-    "twitch-migrate": "node bin/twitch-reward-migrate.js"
+    "twitch-migrate": "node bin/twitch-reward-migrate.js",
+    "backfill-logins": "node bin/backfill-logins.js"
   }
 }

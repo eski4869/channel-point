@@ -90,9 +90,28 @@ function createRouter({ actions, log = () => {}, observeOnly = false }) {
     };
   }
 
+  /// Turns a stream going on or off air into the shape actions see.
+  ///
+  /// `type` is "live", "playlist", "watch_party", "premiere" or "rerun" when
+  /// going on air, and absent when going off.
+  function readStream(event, going) {
+    return {
+      kind: "stream",
+      going,
+      broadcasterId: event.broadcaster_user_id,
+      login: event.broadcaster_user_login,
+      userName: event.broadcaster_user_name,
+      streamId: event.id,
+      type: event.type || null,
+      startedAt: event.started_at || null
+    };
+  }
+
   const READERS = {
     "channel.chat.message": readChat,
-    "channel.channel_points_custom_reward_redemption.add": readRedemption
+    "channel.channel_points_custom_reward_redemption.add": readRedemption,
+    "stream.online": (event) => readStream(event, "online"),
+    "stream.offline": (event) => readStream(event, "offline")
   };
 
   /// Whether an action wants this event.
@@ -106,6 +125,10 @@ function createRouter({ actions, log = () => {}, observeOnly = false }) {
 
     if (on.chat && item.kind === "chat") {
       return true;
+    }
+
+    if (item.kind === "stream") {
+      return on.stream === item.going;
     }
 
     if (item.kind !== "redeem") {
@@ -171,16 +194,26 @@ function createRouter({ actions, log = () => {}, observeOnly = false }) {
 
   /// One line describing an event, for watching it go past.
   function describeItem(item) {
-    return item.kind === "chat"
-      ? `chat ${item.userName}: ${item.text}`
-      : `redeem ${item.userName}: ${item.rewardTitle} (${item.cost})`;
+    if (item.kind === "chat") {
+      return `chat ${item.userName}: ${item.text}`;
+    }
+
+    if (item.kind === "stream") {
+      return `stream ${item.going}${item.type ? ` (${item.type})` : ""}`;
+    }
+
+    return `redeem ${item.userName}: ${item.rewardTitle} (${item.cost})`;
   }
 
   /// What the channel does, as a list. The thing actions.json was not.
   function describe() {
     return actions.map(({ name, on }) => ({
       name,
-      on: on.chat ? "chat" : on.reward || on.rewardId || "?"
+      on: on.chat
+        ? "chat"
+        : on.stream
+          ? `stream ${on.stream}`
+          : on.reward || on.rewardId || "?"
     }));
   }
 

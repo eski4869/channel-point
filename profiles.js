@@ -34,6 +34,12 @@ const GROUPS = {
   info: ["balance", "ranking", "omikuji", "commands", "help", "weather"]
 };
 
+// The kinerium overlays, by the name their page is served under. Hiding one is
+// not stopping what it shows: a hidden bar does not pause a race, which still
+// runs and still pays out, unseen. Stopping the games is what the kinerium
+// groups above do.
+const VIEWS = ["bar", "ranking"];
+
 // The radio channel sends one kind of thing - the frame programs that are the
 // channel's whole point - so it has one group.
 const RADIO_GROUPS = ["program"];
@@ -70,7 +76,8 @@ const PROFILES = {
     says: "everything is on",
     kinerium: Object.keys(GROUPS),
     rewards: Object.keys(REWARD_GROUPS),
-    radio: RADIO_GROUPS
+    radio: RADIO_GROUPS,
+    views: VIEWS
   },
 
   // A run that is going to be submitted. Only the things that change the game
@@ -81,7 +88,12 @@ const PROFILES = {
     says: "speedrun: nothing that changes the game",
     kinerium: ["videos", "stage", "games", "info"],
     rewards: ["videos", "chat"],
-    radio: []
+    radio: [],
+
+    // Both, until somebody says otherwise. Which overlays a speedrun should
+    // show is a question about how the stream looks, not something to guess
+    // at: take one out of this list and it is hidden in speedrun.
+    views: VIEWS
   },
 
   // A custom map. Nothing is restricted - this is here because the mode is
@@ -91,7 +103,8 @@ const PROFILES = {
     says: "custom map",
     kinerium: Object.keys(GROUPS),
     rewards: Object.keys(REWARD_GROUPS),
-    radio: RADIO_GROUPS
+    radio: RADIO_GROUPS,
+    views: VIEWS
   }
 };
 
@@ -127,6 +140,15 @@ function createProfiles({ file = STATE_FILE, log = () => {} } = {}) {
   function isCommandOn(name) {
     const group = Object.keys(GROUPS).find((g) => GROUPS[g].includes(name));
     return group === undefined || profile().kinerium.includes(group);
+  }
+
+  /// Whether an overlay should be on screen.
+  ///
+  /// Asked by the handler that serves the overlay its state every second, so
+  /// the page hears about a mode change on its next poll without anything
+  /// having to push it. See kinerium/http.js.
+  function isViewOn(name) {
+    return profile().views.includes(name);
   }
 
   /// Whether a radio channel group may run.
@@ -196,7 +218,8 @@ function createProfiles({ file = STATE_FILE, log = () => {} } = {}) {
       says: profile().says,
       kinerium: profile().kinerium,
       rewards: profile().rewards,
-      radio: profile().radio
+      radio: profile().radio,
+      views: profile().views
     };
   }
 
@@ -220,6 +243,7 @@ function createProfiles({ file = STATE_FILE, log = () => {} } = {}) {
 
   return {
     isCommandOn,
+    isViewOn,
     isRadioGroupOn,
     isRewardGroupOn,
     rewardTitles,
@@ -237,5 +261,6 @@ module.exports = {
   PROFILES,
   RADIO_GROUPS,
   REWARD_GROUPS,
+  VIEWS,
   DEFAULT_PROFILE
 };

@@ -27,6 +27,36 @@
 // points cannot be given back from here. Making the switch real for rewards
 // means this app creating them, which means replacing the ones that exist.
 
+/// Brings the channel point rewards into line with the profile that is on.
+///
+/// Stands on its own because two things switch modes - the "!" command here
+/// and the bare words in events/operator.js - and a second copy of this would
+/// be a second answer to "what does speedrun pause".
+///
+/// Returns a sentence for chat, or null when there was nothing to change or
+/// nothing that could be changed. Never throws: a profile change that failed
+/// to reach Twitch must still have changed the profile, because the commands
+/// obey it either way and half a switch is better than none.
+function rewardSync({ profiles, setRewardsPaused, log = () => {} }) {
+  return async function applyRewards() {
+    if (!setRewardsPaused) {
+      return null;
+    }
+
+    try {
+      const { on, off } = profiles.rewardTitles();
+      const stopped = await setRewardsPaused(off, true);
+      const started = await setRewardsPaused(on, false);
+      const moved = stopped.changed.length + started.changed.length;
+
+      return moved === 0 ? null : ` (${moved} rewards followed)`;
+    } catch (err) {
+      log(`could not move the rewards: ${err.message}`);
+      return " (the rewards could not be changed)";
+    }
+  };
+}
+
 function createActions({
   say,
   broker,
@@ -38,6 +68,7 @@ function createActions({
   profiles,
   wait,
   setRewardsPaused = null,
+  operator = null,
   log = () => {}
 }) {
   /// A reward whose only job is to play a video.
@@ -83,29 +114,7 @@ function createActions({
     };
   }
 
-  /// Brings the channel point rewards into line with the profile that is on.
-  ///
-  /// Returns a sentence for chat, or null when there was nothing to change or
-  /// nothing that could be changed. Never throws: a profile change that
-  /// failed to reach Twitch must still have changed the profile, because the
-  /// commands obey it either way and half a switch is better than none.
-  async function applyRewards() {
-    if (!setRewardsPaused) {
-      return null;
-    }
-
-    try {
-      const { on, off } = profiles.rewardTitles();
-      const stopped = await setRewardsPaused(off, true);
-      const started = await setRewardsPaused(on, false);
-      const moved = stopped.changed.length + started.changed.length;
-
-      return moved === 0 ? null : ` (${moved} rewards followed)`;
-    } catch (err) {
-      log(`could not move the rewards: ${err.message}`);
-      return " (the rewards could not be changed)";
-    }
-  }
+  const applyRewards = rewardSync({ profiles, setRewardsPaused, log });
 
   /// Whether a reward may act under the profile that is on.
   ///
@@ -246,6 +255,48 @@ function createActions({
       }
     },
 
+    // --- The broadcaster's own commands, with no "!" in front. ---
+    //
+    // events/operator.js decides whether a message is one at all, and answers
+    // nothing for the ones that are not - which is almost all of them.
+    {
+      name: "operator",
+      on: { chat: true },
+      async run(item) {
+        const answer = operator === null ? null : await operator.run(item);
+        if (answer === null) {
+          return null;
+        }
+
+        await say(answer);
+        return "answered";
+      }
+    },
+
+    // --- The stream going on and off air. ---
+    //
+    // Nothing is done with either yet. They are here because the subscriptions
+    // cost no scope and the wiring is the part that is awkward to add later:
+    // an opening video on going live, and the run of streams somebody has
+    // turned up to, both hang off these two.
+    {
+      name: "stream:online",
+      on: { stream: "online" },
+      async run(item) {
+        log(`stream: on air${item.type ? ` (${item.type})` : ""}`);
+        return "noted";
+      }
+    },
+
+    {
+      name: "stream:offline",
+      on: { stream: "offline" },
+      async run() {
+        log("stream: off air");
+        return "noted";
+      }
+    },
+
     // --- Kinerium: every chat message, in and out. ---
     //
     // The one action that was always right in Streamer.bot, because it already
@@ -258,6 +309,7 @@ function createActions({
         const { reply } = await chat({
           userId: item.userId,
           userName: item.userName,
+          login: item.login,
           message: item.text
         });
 
@@ -327,4 +379,4 @@ function startSchedule({
   }
 }
 
-module.exports = { createActions, startSchedule };
+module.exports = { createActions, startSchedule, rewardSync };

@@ -117,7 +117,13 @@ function createNotifyHandler(notifier) {
 // An OBS browser source: GET <route> is the page, and the page asks
 // GET <route>/state, every few seconds, for what to show - and the page's
 // version (`page`), to reload itself when that changes (see page-version.js).
-function createBrowserSourceHandler(route, pageFile, state) {
+//
+// `visible` rides along with the state the page already asks for, so whether
+// an overlay is on screen is decided here rather than in the page: in the page
+// it would be spread across the files, buried in the drawing code, and out of
+// reach of anything but an edit. The page only obeys. See profiles.js for
+// which mode shows which.
+function createBrowserSourceHandler(route, pageFile, state, isVisible = () => true) {
   const page = path.join(__dirname, pageFile);
 
   return function handle(req, res, url) {
@@ -140,7 +146,11 @@ function createBrowserSourceHandler(route, pageFile, state) {
     res.statusCode = 200;
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     res.setHeader("Cache-Control", "no-store");
-    res.end(JSON.stringify({ ...state(), page: pageVersion(page) }));
+    res.end(JSON.stringify({
+      ...state(),
+      page: pageVersion(page),
+      visible: isVisible()
+    }));
     return true;
   };
 }
@@ -152,8 +162,8 @@ const HORSE_IMAGES = "/kinerium/bar/horses/";
 // round or race, a prediction, the command list - holds GET /kinerium/bar/events
 // open to be sent what happens at a moment (a slot spin, a janken result, a
 // race), and loads the runners' pictures from GET /kinerium/bar/horses/<file>.
-function createBarHandler(bar, state, horseDir) {
-  const page = createBrowserSourceHandler("/kinerium/bar", "bar.html", state);
+function createBarHandler(bar, state, horseDir, isVisible) {
+  const page = createBrowserSourceHandler("/kinerium/bar", "bar.html", state, isVisible);
 
   return function handle(req, res, url) {
     const horse = url.pathname.startsWith(HORSE_IMAGES);
@@ -176,8 +186,10 @@ function createBarHandler(bar, state, horseDir) {
 }
 
 // The ranking overlay: who has redeemed the most. `board()` gives the rows.
-function createRankingOverlayHandler(board) {
-  return createBrowserSourceHandler("/kinerium/ranking", "ranking.html", () => ({ ranking: board() }));
+function createRankingOverlayHandler(board, isVisible) {
+  return createBrowserSourceHandler(
+    "/kinerium/ranking", "ranking.html", () => ({ ranking: board() }), isVisible
+  );
 }
 
 const ITEM_IMAGES = "/kinerium/stage/items/";

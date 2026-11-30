@@ -24,11 +24,14 @@ function createChat(kinerium, commands, predictions, cheers, janken) {
   // Returns which bonuses were paid ({ firstTime, daily }), and what to say in
   // chat ("" for nothing). Streamer.bot sends one message per chat message, so
   // when several things have something to say they share it.
-  async function onMessage({ userId, userName, message }) {
+  // `login` is Twitch's own name for the account, which arrives on every chat
+  // message. It is kept so somebody can be named here the way /raid names
+  // them: a login is always ASCII, while a display name can be anything.
+  async function onMessage({ userId, userName, login = null, message }) {
     const said = [];
     const levelBefore = levelFor(kinerium.xpOf(userId));
 
-    const paid = kinerium.recordVisit({ userId, userName });
+    const paid = kinerium.recordVisit({ userId, userName, login });
     const bonuses = [];
     if (paid.firstTime) {
       bonuses.push(`the first-time bonus: +${formatKinerium(FIRST_TIME_BONUS)}`);

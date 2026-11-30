@@ -8,10 +8,11 @@ const { ACCOUNTS, clientId } = require("./accounts");
 /// Brings up the Twitch side: the socket that hears things and the way to
 /// answer.
 ///
-/// One socket, on the broadcaster's token, carrying both subscriptions. Chat
-/// and redemptions are both addressed to the channel, and redemptions can only
-/// be subscribed to as the broadcaster, so there is nothing a second connection
-/// would do. The bot account is only ever spoken through.
+/// One socket, on the broadcaster's token, carrying every subscription. Chat,
+/// redemptions and the stream going on or off air are all addressed to the
+/// channel, and redemptions can only be subscribed to as the broadcaster, so
+/// there is nothing a second connection would do. The bot account is only ever
+/// spoken through.
 function connectTwitch({ onEvent, log = console.log, store = createTokenStore() }) {
   const id = clientId();
 
@@ -92,6 +93,17 @@ function connectTwitch({ onEvent, log = console.log, store = createTokenStore() 
       },
       {
         type: "channel.channel_points_custom_reward_redemption.add",
+        condition: { broadcaster_user_id: channelId }
+      },
+
+      // Going on and off air. Neither needs a scope, so they cost nothing but
+      // the two rows in the subscription list.
+      {
+        type: "stream.online",
+        condition: { broadcaster_user_id: channelId }
+      },
+      {
+        type: "stream.offline",
         condition: { broadcaster_user_id: channelId }
       }
     ],

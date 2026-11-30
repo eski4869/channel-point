@@ -1682,7 +1682,8 @@ test("http: the ranking overlay page and its state", async () => {
     // With the page's version, for it to reload itself when that changes.
     assert.deepEqual(await (await fetch(base + "/kinerium/ranking/state")).json(), {
       ranking: [{ rank: 1, userName: "u1", level: 2, xp: 1000, used: 1000 }],
-      page: require("node:fs").statSync(require("node:path").join(__dirname, "ranking.html")).mtimeMs
+      page: require("node:fs").statSync(require("node:path").join(__dirname, "ranking.html")).mtimeMs,
+      visible: true
     });
     assert.equal((await fetch(base + "/kinerium/bar")).status, 404);
   } finally {
@@ -2695,7 +2696,8 @@ test("http: the bar page, its state, and its event stream", async () => {
 
     assert.deepEqual(await (await fetch(base + "/kinerium/bar/state")).json(), {
       now: 1, janken: null, prediction: null, commands: { free: [] },
-      page: require("node:fs").statSync(require("node:path").join(__dirname, "bar.html")).mtimeMs
+      page: require("node:fs").statSync(require("node:path").join(__dirname, "bar.html")).mtimeMs,
+      visible: true
     });
 
     const stream = await listenTo(base + "/kinerium/bar/events");
@@ -2720,3 +2722,198 @@ function listenTo(url) {
     });
   });
 }
+
+// --- Logins, and kinerium sent by hand ------------------------------------
+//
+// A login is what /raid takes and what can be typed without changing input
+// method: Twitch logins are always ASCII, while a display name can be
+// anything - and two of this channel's viewers have Japanese display names.
+
+test("the login is stored on the visit that records somebody", () => {
+  const { db, kinerium } = fresh();
+
+  kinerium.recordVisit({ userId: "9", userName: "Alice", login: "alice" });
+
+  assert.deepEqual(kinerium.findPeople("alice"), [
+    { userId: "9", userName: "Alice", login: "alice" }
+  ]);
+  assert.strictEqual(
+    db.prepare("SELECT login FROM users WHERE user_id = '9'").get().login,
+    "alice"
+  );
+});
+
+test("a visit with no login does not wipe the one already stored", () => {
+  const { kinerium, clock } = fresh();
+
+  kinerium.recordVisit({ userId: "9", userName: "Alice", login: "alice" });
+  clock.at += DAY;
+  kinerium.recordVisit({ userId: "9", userName: "Alice" });
+
+  assert.strictEqual(kinerium.findPeople("alice")[0].login, "alice");
+});
+
+test("a changed display name is followed, and so is a changed login", () => {
+  const { kinerium, clock } = fresh();
+
+  kinerium.recordVisit({ userId: "9", userName: "Alice", login: "alice" });
+  clock.at += DAY;
+  kinerium.recordVisit({ userId: "9", userName: "アリス", login: "alice2" });
+
+  assert.deepEqual(kinerium.findPeople("alice2"), [
+    { userId: "9", userName: "アリス", login: "alice2" }
+  ]);
+  assert.deepEqual(kinerium.findPeople("alice"), []);
+});
+
+test("somebody is found by login or display name, and a login ignores case", () => {
+  const { kinerium } = fresh();
+  kinerium.recordVisit({ userId: "9", userName: "憤怒マン", login: "angryman" });
+
+  for (const name of ["angryman", "ANGRYMAN", "AngryMan", "憤怒マン"]) {
+    assert.deepEqual(
+      kinerium.findPeople(name),
+      [{ userId: "9", userName: "憤怒マン", login: "angryman" }],
+      name
+    );
+  }
+
+  assert.deepEqual(kinerium.findPeople("somebodyelse"), []);
+  assert.deepEqual(kinerium.findPeople(""), []);
+  assert.deepEqual(kinerium.findPeople("  "), []);
+});
+
+test("a name that could be two people returns both, so the caller can refuse", () => {
+  const { kinerium } = fresh();
+  kinerium.recordVisit({ userId: "9", userName: "Alice", login: "alice" });
+  kinerium.recordVisit({ userId: "8", userName: "alice", login: "bobby" });
+
+  assert.strictEqual(kinerium.findPeople("alice").length, 2);
+});
+
+test("a login is tried before an id, because a login may be all digits", () => {
+  const { kinerium } = fresh();
+
+  // Somebody whose login is a number, and somebody else whose id is that same
+  // number. The login must win: reading it as an id would reach past a real
+  // person of that name.
+  kinerium.recordVisit({ userId: "9", userName: "Numbers", login: "12345" });
+  kinerium.recordVisit({ userId: "12345", userName: "Other", login: "other" });
+
+  assert.deepEqual(kinerium.findPeople("12345"), [
+    { userId: "9", userName: "Numbers", login: "12345" }
+  ]);
+});
+
+test("an id finds somebody when no login or name matches", () => {
+  const { kinerium } = fresh();
+  kinerium.recordVisit({ userId: "9", userName: "Alice", login: "alice" });
+
+  assert.deepEqual(kinerium.findPeople("9"), [
+    { userId: "9", userName: "Alice", login: "alice" }
+  ]);
+});
+
+test("gift adds kinerium and reports the balance it left", () => {
+  const { kinerium } = fresh();
+  kinerium.recordVisit({ userId: "9", userName: "Alice", login: "alice" });
+  const before = kinerium.balanceOf("9");
+
+  assert.deepEqual(kinerium.gift({ userId: "9", userName: "Alice", amount: 500 }), {
+    ok: true,
+    balance: before + 500
+  });
+  assert.strictEqual(kinerium.balanceOf("9"), before + 500);
+});
+
+test("a negative gift takes it back, which is how a mistake is corrected", () => {
+  const { kinerium } = fresh();
+  kinerium.recordVisit({ userId: "9", userName: "Alice", login: "alice" });
+  kinerium.gift({ userId: "9", userName: "Alice", amount: 5000 });
+  const tooMuch = kinerium.balanceOf("9");
+
+  assert.deepEqual(kinerium.gift({ userId: "9", userName: "Alice", amount: -4500 }), {
+    ok: true,
+    balance: tooMuch - 4500
+  });
+});
+
+test("a gift that would take a balance below zero is refused entirely", () => {
+  const { kinerium } = fresh();
+  kinerium.recordVisit({ userId: "9", userName: "Alice", login: "alice" });
+  const before = kinerium.balanceOf("9");
+
+  assert.deepEqual(
+    kinerium.gift({ userId: "9", userName: "Alice", amount: -(before + 1) }),
+    { ok: false, why: "balance", balance: before }
+  );
+  assert.strictEqual(kinerium.balanceOf("9"), before);
+});
+
+test("a gift of nothing, or of something that is not a whole number, is refused", () => {
+  const { kinerium } = fresh();
+  kinerium.recordVisit({ userId: "9", userName: "Alice", login: "alice" });
+  const before = kinerium.balanceOf("9");
+
+  for (const amount of [0, 1.5, NaN, Infinity, "500"]) {
+    const answer = kinerium.gift({ userId: "9", userName: "Alice", amount });
+    assert.strictEqual(answer.ok, false, String(amount));
+    assert.strictEqual(answer.why, "amount", String(amount));
+  }
+
+  assert.strictEqual(kinerium.balanceOf("9"), before);
+});
+
+test("a gift is recorded as a gift, so the history says where it came from", () => {
+  const { db, kinerium } = fresh();
+  kinerium.recordVisit({ userId: "9", userName: "Alice", login: "alice" });
+  kinerium.gift({ userId: "9", userName: "Alice", amount: 500 });
+
+  assert.deepEqual(
+    db
+      .prepare("SELECT amount FROM point_events WHERE event_type = 'gift'")
+      .all()
+      .map((row) => row.amount),
+    [500]
+  );
+});
+
+test("a gift can reach somebody who has never chatted, and remembers their login", () => {
+  const { kinerium } = fresh();
+
+  assert.deepEqual(
+    kinerium.gift({ userId: "9", userName: "Alice", login: "alice", amount: 500 }),
+    { ok: true, balance: 500 }
+  );
+  assert.deepEqual(kinerium.findPeople("alice"), [
+    { userId: "9", userName: "Alice", login: "alice" }
+  ]);
+});
+
+test("the rows that predate logins are listed, and can be filled in in bulk", () => {
+  const { db, kinerium } = fresh();
+
+  // How the table looked before there was a login column.
+  give(db, "7", 100);
+  give(db, "8", 100);
+  kinerium.recordVisit({ userId: "9", userName: "Alice", login: "alice" });
+
+  assert.deepEqual(kinerium.peopleWithoutLogin(), [
+    { userId: "7", userName: "u7" },
+    { userId: "8", userName: "u8" }
+  ]);
+
+  assert.strictEqual(
+    kinerium.setLogins([
+      { userId: "7", login: "seven" },
+      { userId: "8", login: "eight" }
+    ]),
+    2
+  );
+
+  assert.deepEqual(kinerium.peopleWithoutLogin(), []);
+  assert.strictEqual(kinerium.findPeople("seven")[0].userId, "7");
+
+  // Setting the same login again changes nothing, so this can be re-run.
+  assert.strictEqual(kinerium.setLogins([{ userId: "7", login: "seven" }]), 0);
+});

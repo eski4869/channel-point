@@ -201,8 +201,11 @@
   async function refresh() {
     try {
       const res = await fetch("/kinerium/ranking/state", { cache: "no-store" });
-      const { ranking, page } = await res.json();
+      const { ranking, page, visible } = await res.json();
       loadedVersion ??= page;
+
+      // The server's decision, on the state this page already asks for.
+      document.body.style.display = visible === false ? "none" : "";
       if (page !== loadedVersion) {
         location.reload();
         return;

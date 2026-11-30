@@ -105,10 +105,14 @@ function createKineriumRoute({ video, weather, profiles }) {
     janken
   );
 
+  // Both overlays are on when there is no profile switch at all, which is how
+  // this server ran before there was one.
+  const view = (name) => (profiles ? profiles.isViewOn(name) : true);
+
   const handlers = [
     createNotifyHandler(notifier),
-    createBarHandler(bar, barState, HORSE_DIR),
-    createRankingOverlayHandler(() => rankingBoard(kinerium)),
+    createBarHandler(bar, barState, HORSE_DIR, () => view("bar")),
+    createRankingOverlayHandler(() => rankingBoard(kinerium), () => view("ranking")),
     createStageHandler(stage, ITEM_DIR),
     createHandler(chat)
   ];
@@ -139,7 +143,13 @@ function createKineriumRoute({ video, weather, profiles }) {
     // means the Twitch connection no longer asks this server over HTTP what
     // this server already knows.
     chat: chat.onMessage,
-    notifier
+    notifier,
+
+    // What the operator commands need: the same state the bar overlay is sent
+    // every second, and the two ways kinerium moves by hand.
+    status: barState,
+    people: kinerium.findPeople,
+    gift: kinerium.gift
   };
 }
 

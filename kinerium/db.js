@@ -295,6 +295,36 @@ const migrations = [
     ('tomato', 'redeem'), ('ninjin', 'redeem'), ('nasu', 'redeem'), ('toumorokoshi', 'redeem'),
     ('burokkori', 'redeem'), ('ringo', 'redeem'), ('banana', 'redeem'), ('ichigo', 'redeem'),
     ('budou', 'redeem'), ('suika', 'redeem');
+  `,
+
+  // 16: the login, and kinerium sent by hand.
+  //
+  // A login is what /raid takes and what somebody can type without changing
+  // input method: Twitch logins are always ASCII, and only display names can
+  // be anything. It arrives on every chat message and was simply never kept.
+  // Nullable, so the rows already here stay valid until their next visit or
+  // until bin/backfill-logins.js fills them in.
+  //
+  // double_charge_refund is here because the live database already has it:
+  // the script that gave back ten double charges inserted its event type
+  // directly instead of through a migration, which left reference data the
+  // migrations did not know about and a kind of NULL - something the tests
+  // forbid but could not see, because they build a fresh database. INSERT OR
+  // IGNORE makes this a no-op where the row exists; the UPDATE gives it the
+  // kind it should have had.
+  //
+  // gift is 'earn' because that is what it is from the viewer's side. The
+  // only kind anything branches on is 'redeem' (the `redeemed` view), so the
+  // rest is documentation - but documentation that the tests check.
+  `
+  ALTER TABLE users ADD COLUMN login TEXT;
+
+  INSERT OR IGNORE INTO event_types (name, kind) VALUES
+    ('gift', 'earn'),
+    ('double_charge_refund', 'refund');
+
+  UPDATE event_types SET kind = 'refund'
+    WHERE name = 'double_charge_refund' AND kind IS NULL;
   `
 ];
 

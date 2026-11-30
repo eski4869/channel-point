@@ -65,14 +65,18 @@ Switching is `sr` / `cm`; `mode` takes no arguments at all. Reaching for
 the state cannot change the state, because the command that reads has no form
 that writes.
 
-Its one line carries the mode, what the mode is holding off, which channel
-point rewards are paused, and what is running:
+Its one line carries the mode, which overlays it shows, and what is running:
 
 ```
-mode=speedrun | off: ssj kamehameha emote (3 rewards paused) | keiba open, 4 bets | 2 videos queued
+mode=speedrun | overlays: bar ranking | keiba: 4 bets | 2 videos queued
 ```
 
 Twitch allows 500 characters and no newlines, so it stays one line.
+
+It does not ask Twitch what is actually paused. That check would catch a mode
+change that failed to reach Twitch - the mode changes either way, because the
+commands obey it either way - but it puts a network call and a failure branch
+behind a word typed between runs. Left out until it is wanted.
 
 ## `send`
 
@@ -130,6 +134,17 @@ nothing to remember switching back.
 and still pays out, unseen. Stopping the games is what the mode's command
 groups do. The two must not be conflated, because "charged for something
 nobody could see" is the worst outcome available.
+
+## The stream going on and off air
+
+`stream.online` and `stream.offline` are subscribed to and read, and the two
+actions they wake do nothing but log. Neither needs a scope, so they cost two
+rows in the subscription list.
+
+They are here early because the wiring is the awkward part to add later, and
+two things hang off it: an opening video when the stream goes live, and a run
+of streams somebody has turned up to - a bonus counted in streams rather than
+calendar days, which needs to know when a stream was.
 
 ## What was dropped, and why
 

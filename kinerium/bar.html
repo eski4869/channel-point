@@ -622,6 +622,11 @@
       offset = state.now - Date.now();
       loadedVersion ??= state.page;
       outdated = state.page !== loadedVersion;
+
+      // Whether this overlay is on screen is the server's decision, carried
+      // on the state this page already asks for. Compared against false so a
+      // server that does not send it leaves the bar showing.
+      document.body.style.display = state.visible === false ? "none" : "";
     } catch (error) {
       // The server is restarting; keep showing what was there.
     }

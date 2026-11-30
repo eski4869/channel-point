@@ -23,11 +23,18 @@ function formatKinerium(amount) {
 function createKinerium(db, { now = Date.now } = {}) {
   // updated_at moves only when the name really changed, so it means "when the
   // name last changed" rather than duplicating daily_logins.
+  // A login is kept when one is given and left alone when it is not, so the
+  // calls that do not have one cannot wipe it. updated_at moves when either
+  // the name or the login really changed, not on every message.
   const upsertUser = db.prepare(
-    `INSERT INTO users (user_id, user_name, created_at, updated_at) VALUES (?, ?, ?, ?)
+    `INSERT INTO users (user_id, user_name, login, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?)
      ON CONFLICT (user_id) DO UPDATE
-       SET user_name = excluded.user_name, updated_at = excluded.updated_at
-       WHERE users.user_name IS NOT excluded.user_name`
+       SET user_name = excluded.user_name,
+           login = COALESCE(excluded.login, users.login),
+           updated_at = excluded.updated_at
+       WHERE users.user_name IS NOT excluded.user_name
+          OR (excluded.login IS NOT NULL AND users.login IS NOT excluded.login)`
   );
   const insertLogin = db.prepare(
     `INSERT OR IGNORE INTO daily_logins (user_id, day, first_chat_at)
@@ -122,10 +129,16 @@ function createKinerium(db, { now = Date.now } = {}) {
     }
   }
 
+  /// Writes down who somebody is. `login` may be null: most callers do not
+  /// have one, and a null leaves whatever is already stored.
+  function rememberUser(userId, userName, login, at) {
+    upsertUser.run(userId, userName, login ?? null, at, at);
+  }
+
   // The one way points move. Records the person too, so it never depends on
   // something else having created them first.
   function insertPoints(userId, userName, amount, eventType, at) {
-    upsertUser.run(userId, userName, at, at);
+    rememberUser(userId, userName, null, at);
     return insertEvent.run(userId, amount, eventType, at).lastInsertRowid;
   }
 
@@ -184,7 +197,7 @@ function createKinerium(db, { now = Date.now } = {}) {
   // Records that this person is here today, and pays the first-time bonus if
   // this is their first message ever and the login bonus if it is their first
   // of the day - both, on someone's very first message. Returns which it paid.
-  function recordVisit({ userId, userName }) {
+  function recordVisit({ userId, userName, login = null }) {
     const at = now();
     const today = dayKeyJst(at);
 
@@ -203,7 +216,7 @@ function createKinerium(db, { now = Date.now } = {}) {
       // New exactly when there is no row yet: it is made here, by the person's
       // first message, and nothing removes it.
       const firstTime = userExists.get(userId) === undefined;
-      upsertUser.run(userId, userName, at, at);
+      rememberUser(userId, userName, login, at);
 
       if (firstTime) {
         const eventId = insertEvent.run(
@@ -267,6 +280,106 @@ function createKinerium(db, { now = Date.now } = {}) {
       const refundId = insertEvent.run(spent.user_id, -spent.amount, "refund", at).lastInsertRowid;
       insertRefund.run(spentEventId, refundId);
     });
+  }
+
+  // --- kinerium sent by hand --------------------------------------------------
+
+  // Either of the two names somebody might be called by, case-insensitively.
+  // NOCASE only folds ASCII, which is all a login can be; a display name that
+  // is not ASCII has to match exactly, and does.
+  const selectByName = db.prepare(
+    `SELECT user_id, user_name, login FROM users
+      WHERE login = ? COLLATE NOCASE OR user_name = ? COLLATE NOCASE
+      ORDER BY user_name`
+  );
+  const selectUserById = db.prepare(
+    "SELECT user_id, user_name, login FROM users WHERE user_id = ?"
+  );
+  const selectWithoutLogin = db.prepare(
+    "SELECT user_id, user_name FROM users WHERE login IS NULL ORDER BY user_id"
+  );
+  const setLoginOf = db.prepare(
+    "UPDATE users SET login = ? WHERE user_id = ? AND login IS NOT ?"
+  );
+
+  function person(row) {
+    return row === undefined || row === null
+      ? null
+      : { userId: row.user_id, userName: row.user_name, login: row.login };
+  }
+
+  /// Everybody who could be meant by what was typed.
+  ///
+  /// A list rather than one answer, because two people can collide - one
+  /// person's login can be another's display name - and guessing which was
+  /// meant is the one thing that must not happen when the result moves
+  /// somebody's balance. The caller refuses anything but a single match.
+  ///
+  /// A login is tried before an id: a login may be all digits, so reading a
+  /// number as an id first could reach past a real person of that name.
+  function findPeople(name) {
+    const wanted = String(name ?? "").trim().replace(/^@/, "");
+    if (wanted === "") {
+      return [];
+    }
+
+    const found = selectByName.all(wanted, wanted).map(person);
+    if (found.length > 0) {
+      return found;
+    }
+
+    return /^\d+$/.test(wanted)
+      ? [person(selectUserById.get(wanted))].filter((one) => one !== null)
+      : [];
+  }
+
+  /// Kinerium given or taken back by hand.
+  ///
+  /// One function for both directions on purpose: a correction has to be the
+  /// same operation the other way round, recorded the same way, or the two can
+  /// disagree about what happened. point_events is append-only and a balance
+  /// is its sum, so a negative row is what undoing a gift *is*.
+  ///
+  /// Refuses an amount that would take the balance below zero, so a mistyped
+  /// correction lands exactly or not at all.
+  function gift({ userId, userName, login = null, amount }) {
+    if (!Number.isSafeInteger(amount) || amount === 0) {
+      return { ok: false, why: "amount", balance: balanceOf(userId) };
+    }
+
+    const at = now();
+
+    return transaction(() => {
+      rememberUser(userId, userName, login, at);
+
+      const before = balanceOf(userId);
+      if (before + amount < 0) {
+        return { ok: false, why: "balance", balance: before };
+      }
+
+      insertEvent.run(userId, amount, "gift", at);
+      return { ok: true, balance: before + amount };
+    });
+  }
+
+  /// Who has no login stored yet. The rows that were here before logins were
+  /// kept; bin/backfill-logins.js asks Twitch for theirs.
+  function peopleWithoutLogin() {
+    return selectWithoutLogin.all().map((row) => ({
+      userId: row.user_id,
+      userName: row.user_name
+    }));
+  }
+
+  /// Fills in logins in bulk. Returns how many rows actually changed.
+  function setLogins(pairs) {
+    return transaction(() =>
+      pairs.reduce(
+        (changed, { userId, login }) =>
+          changed + setLoginOf.run(login, userId, login).changes,
+        0
+      )
+    );
   }
 
   // --- janken -----------------------------------------------------------------
@@ -613,6 +726,10 @@ function createKinerium(db, { now = Date.now } = {}) {
     drawOmikuji,
     spend,
     refund,
+    gift,
+    findPeople,
+    peopleWithoutLogin,
+    setLogins,
     balanceOf,
     redeemedBy,
     xpOf,

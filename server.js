@@ -565,8 +565,10 @@ function startTwitch() {
   const { connectTwitch } = require("./twitch/connect");
   const { createRouter } = require("./events/router");
   const { createSchedule } = require("./events/schedule");
-  const { createActions, startSchedule } = require("./actions");
+  const { createOperator } = require("./events/operator");
+  const { createActions, startSchedule, rewardSync } = require("./actions");
   const { send: brokerSend } = require("./kinerium/broker");
+  const { formatKinerium } = require("./kinerium/kinerium");
 
   // `profiles` is the one built above, which kinerium's commands already ask.
   // A second instance would read the same file at startup and then drift the
@@ -576,6 +578,22 @@ function startTwitch() {
   const schedule = createSchedule({ log });
 
   let connection = null;
+
+  // The broadcaster's own surface: sr, cm, mode, send. Everything it is
+  // allowed to do is named here too, for the same reason.
+  const operator = createOperator({
+    profiles,
+    applyRewards: rewardSync({
+      profiles,
+      setRewardsPaused: (titles, paused) => connection.setPaused(titles, paused),
+      log
+    }),
+    running: whatIsRunning,
+    people: kinerium.people,
+    gift: kinerium.gift,
+    format: formatKinerium,
+    log
+  });
 
   // Everything an action is allowed to do. Named here rather than reached for,
   // so what the channel can do to itself is a list on one screen.
@@ -590,6 +608,7 @@ function startTwitch() {
     profiles,
     wait: schedule.wait,
     setRewardsPaused: (titles, paused) => connection.setPaused(titles, paused),
+    operator,
     log
   });
 
@@ -636,35 +655,34 @@ function startTwitch() {
   return { connection, profiles, router, schedule, observeOnly };
 }
 
+// What is going on, for the `mode` command: the same state the bar overlay is
+// sent every second, said in words, plus the video queue - which is this file's
+// and not kinerium's.
+function whatIsRunning() {
+  const state = kinerium.status();
+  const lines = [];
+
+  if (state.janken) {
+    lines.push(`janken: ${state.janken.players} playing`);
+  }
+  if (state.keiba) {
+    lines.push(`keiba: ${state.keiba.bets} bets`);
+  }
+  if (state.prediction) {
+    lines.push(`prediction: ${state.prediction.phase || "open"}`);
+  }
+  if (state.line.length > 0) {
+    lines.push(`waiting: ${state.line.join(" ")}`);
+  }
+  if (queue.length > 0) {
+    lines.push(`${queue.length} videos queued`);
+  }
+
+  return lines;
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${HOST}:${PORT}`);
-
-  // One path for chat at a time.
-  //
-  // /kinerium/chat exists for something outside this process to forward chat
-  // over HTTP, which is how Streamer.bot drove it. With the Twitch socket
-  // running, this process is already receiving every message itself, so
-  // anything still calling this route is a second path - and a second path
-  // does not duplicate answers so much as duplicate spending: both charge,
-  // and a viewer pays twice for one command.
-  //
-  // That happened. Streamer.bot was started again while the socket was up and
-  // took 2,250 kinerium off four people in 5-to-20-millisecond pairs before
-  // anyone noticed, because the only visible symptom was two rockets. Relying
-  // on remembering not to start a program is not a guard; this is.
-  if (
-    twitch !== null &&
-    !twitch.observeOnly &&
-    url.pathname === "/kinerium/chat"
-  ) {
-    console.warn(
-      "refused /kinerium/chat: the Twitch socket already has this message. " +
-        "Something else is forwarding chat - Streamer.bot? - and would have " +
-        "charged for it twice."
-    );
-    send(res, 409, "text/plain", "");
-    return;
-  }
 
   if (await kinerium.handle(req, res, url)) {
     return;
