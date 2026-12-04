@@ -38,8 +38,8 @@ drops it ([../radio/chat.js](../radio/chat.js)):
 | --- | --- | --- |
 | anything starting with `j`, `l`, `r`, `w`, `o` or `p` | `radio_control`, as typed | anyone |
 | `!kamehameha`, `!kame` / `!genkidama`, `!genki` / `!dragonball`, `!db` | `super_saiyan` | anyone |
-| `!tas`, `!tas on`, `!tas off` | `radio_control` `tas`, `tas on`, `tas off` | owners and grant holders |
-| `!up` `!down` `!space` `!confirm` `!jump` `!esc` `!pause` `!cancel` `!restart` `!skip_ending` | `menu_control`, the same word | owners, grant holders, moderators |
+| `!tas`, `!tas on`, `!tas off` | `radio_control` `tas`, `tas on`, `tas off` | owners, moderators, grant holders |
+| `!up` `!down` `!space` `!confirm` `!jump` `!esc` `!pause` `!cancel` `!restart` `!skip_ending` | `menu_control`, the same word | owners, moderators, grant holders |
 | anything else | nothing | |
 
 A command may start with `!` or the full-width `！`, as on the main channel.
@@ -58,8 +58,8 @@ and the mod decides about the rest (it ignores what it cannot read).
 build. It is restricted because the demo leaves the king where it ends: anyone
 who could start and stop it could have the king carried up the map.
 
-Moderators drive the menu without a grant, as they did under Streamer.bot
-(`modsUseMenu` in radio/chat.js); whether to keep that is open.
+Moderators hold everything restricted without a grant. The chat event's
+badges say who they are (events/router.js reads them), as Streamer.bot's did.
 
 ## Owners, roles and grants
 

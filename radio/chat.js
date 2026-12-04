@@ -53,13 +53,13 @@ function command(text) {
 /// in chat, or null to drop it.
 ///
 /// grants: radio/grants.js, who holds which role or command.
-/// modsUseMenu: moderators drive the menu without a grant (Streamer.bot's rule).
-function createRadioChat({ grants = null, modsUseMenu = true } = {}) {
+/// Moderators hold everything restricted without a grant (the owner, 2026-12-04):
+/// the chat event's badges say who they are.
+function createRadioChat({ grants = null } = {}) {
   const isOwner = (item) => OWNERS.has(String(item.login).toLowerCase());
 
   function allowed(name, item) {
-    if (isOwner(item)) return true;
-    if (modsUseMenu && item.isMod && MENU.includes(name)) return true;
+    if (isOwner(item) || item.isMod) return true;
     return grants !== null && grants.allows(item.login, name);
   }
 

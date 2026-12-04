@@ -44,9 +44,8 @@ test("others are told when they need a permission", () => {
   const chat = createRadioChat({ grants: fresh() });
   assert.deepEqual(chat.decide(viewer("!tas")), { say: "@Viewer !tas needs permission" });
   assert.deepEqual(chat.decide(viewer("!restart")), { say: "@Viewer !restart needs permission" });
-  assert.equal(chat.decide(mod("!down")).target, "menu_control");         // moderators keep the menu
-  assert.deepEqual(chat.decide(mod("!tas")), { say: "@AMod !tas needs permission" });
-  assert.deepEqual(createRadioChat({ grants: fresh(), modsUseMenu: false }).decide(mod("!down")), { say: "@AMod !down needs permission" });
+  assert.equal(chat.decide(mod("!down")).target, "menu_control");         // moderators hold everything
+  assert.equal(chat.decide(mod("!tas")).target, "radio_control");
 });
 
 test("grant and revoke in SQL's words; show grants; it lasts across a restart; others' grant is just a word", () => {
