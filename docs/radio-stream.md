@@ -32,18 +32,26 @@ So on the radio stream's PC:
 
 It listens to one thing, the channel's chat (`channel.chat.message`), and
 sends each message to the HTTP command broker in Jump King, answers it, or
-drops it ([../radio/chat.js](../radio/chat.js)):
+drops it ([../radio/chat.js](../radio/chat.js)). The commands are the ones
+the radio stream's Streamer.bot had:
 
 | Chat | Sent | Who |
 | --- | --- | --- |
 | anything starting with `j`, `l`, `r`, `w`, `o` or `p` | `radio_control`, as typed | anyone |
-| `!kamehameha`, `!kame` / `!genkidama`, `!genki` / `!dragonball`, `!db` | `super_saiyan` | anyone |
+| `!kamehameha`, `!kame` / `!genkidama`, `!genki` / `!dragonball`, `!db` | `super_saiyan`, that attack | anyone |
+| `!supersaiyan`, `!ssj` | `super_saiyan` `activate` | anyone |
+| `!save`, `!load` | `keyed_save_states`, with the chatter's Twitch user id as the `key` | anyone |
+| `!p1` `!p2` `!p3` `!p4` | `local_multiplayer`: which king the chatter's programs drive | anyone |
 | `!tas`, `!tas on`, `!tas off` | `radio_control` `tas`, `tas on`, `tas off` | owners, moderators, grant holders |
-| `!up` `!down` `!space` `!confirm` `!jump` `!esc` `!pause` `!cancel` `!restart` `!skip_ending` | `menu_control`, the same word | owners, moderators, grant holders |
+| `!up` `!down` `!space` `!confirm` `!jump` `!esc` `!pause` `!cancel` `!restart` `!skip_ending` (`!skip`) | `menu_control`, the same word | owners, moderators, grant holders |
+| `!jumpking` | nothing sent: starts Jump King through Steam on that PC | owners, moderators, grant holders |
 | anything else | nothing | |
 
 A command may start with `!` or the full-width `！`, as on the main channel.
 `user` goes with every message as the chatter's login.
+
+**Saves** are keyed by the Twitch user id, as Streamer.bot keyed them, so a
+save made before the switch still loads, and a viewer who renames keeps theirs.
 
 **Frame programs** are not read here. Radio Control Mod reads them, and a
 second copy of its grammar would be one more thing to keep in step. Only the
@@ -74,7 +82,7 @@ are defined in radio/chat.js too. There is one role for now:
 
 | Role | Commands |
 | --- | --- |
-| `rajikon` | `tas`, and the ten menu commands |
+| `rajikon` | `tas`, `jumpking`, and the ten menu commands |
 
 The owners hand them out with bare words, the broadcaster's surface as on
 the main channel ([operator-commands.md](operator-commands.md)), in SQL's

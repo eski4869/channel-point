@@ -2,7 +2,7 @@
 
 // What the radio stream's chat sends to Jump King, decided per message
 // (docs/radio-stream.md). A chat item comes from events/router.js: login,
-// userName, text, isBroadcaster, isMod.
+// userId, userName, text, isBroadcaster, isMod.
 
 const PREFIXES = ["!", "！"];
 
@@ -11,24 +11,39 @@ const PREFIXES = ["!", "！"];
 // elsewhere would be one more thing to carry to another PC.
 const OWNERS = new Set(["eskinesics", "kineko_bot"]);
 
-// Super Saiyan's attacks: anyone. Names and short forms as on the main
+// Super Saiyan's commands: anyone. Names and short forms as on the main
 // channel (kinerium/commands.js), so a viewer types the same thing on both.
-const ATTACKS = {
+const SAIYAN = {
   kamehameha: "kamehameha",
   kame: "kamehameha",
   genkidama: "genkidama",
   genki: "genkidama",
   dragonball: "dragon-ball",
   "dragon-ball": "dragon-ball",
-  db: "dragon-ball"
+  db: "dragon-ball",
+  supersaiyan: "activate",
+  "super-saiyan": "activate",
+  saiyan: "activate",
+  ssj: "activate"
 };
 
-// The menu, through Radio Control's menu_control target.
+// Keyed Save States: anyone, each viewer to their own slot. The slot is the
+// viewer's Twitch user id, as Streamer.bot keyed it, so saves made then load now.
+const SAVES = ["save", "load"];
+
+// Local Multiplayer: anyone picks which king their programs drive.
+const PLAYERS = ["p1", "p2", "p3", "p4"];
+
+// The menu, through Radio Control's menu_control target. `!skip` is the name
+// the radio stream used for skip_ending.
 const MENU = ["up", "down", "space", "confirm", "jump", "esc", "pause", "cancel", "restart", "skip_ending"];
+const MENU_ALIASES = { skip: "skip_ending" };
 
 // The commands that need a permission, and the roles that bundle them. The
 // definitions live here; only who holds what is kept on the PC (grants.js).
-const RESTRICTED = ["tas", ...MENU];
+// `jumpking` starts the game on the stream's PC (radio.js), for when it has
+// closed.
+const RESTRICTED = ["tas", "jumpking", ...MENU];
 const ROLES = {
   // Everything the radio stream has that needs a permission.
   rajikon: RESTRICTED
@@ -50,7 +65,7 @@ function command(text) {
 }
 
 /// What to do with one chat item: { target, params } to send, { say } to answer
-/// in chat, or null to drop it.
+/// in chat, { launch: "jumpking" } to start the game, or null to drop it.
 ///
 /// grants: radio/grants.js, who holds which role or command.
 /// Moderators hold everything restricted without a grant (the owner, 2026-12-04):
@@ -103,18 +118,28 @@ function createRadioChat({ grants = null } = {}) {
     const cmd = command(item.text);
 
     if (cmd !== null) {
-      if (Object.hasOwn(ATTACKS, cmd.name)) {
-        return { target: "super_saiyan", params: { command: ATTACKS[cmd.name], user } };
+      if (Object.hasOwn(SAIYAN, cmd.name)) {
+        return { target: "super_saiyan", params: { command: SAIYAN[cmd.name], user } };
       }
-      if (!RESTRICTED.includes(cmd.name)) return null;
-      if (!allowed(cmd.name, item)) {
+      if (SAVES.includes(cmd.name)) {
+        if (!item.userId) return null;
+        return { target: "keyed_save_states", params: { command: cmd.name, key: String(item.userId), user } };
+      }
+      if (PLAYERS.includes(cmd.name)) {
+        return { target: "local_multiplayer", params: { command: cmd.name, user } };
+      }
+
+      const name = Object.hasOwn(MENU_ALIASES, cmd.name) ? MENU_ALIASES[cmd.name] : cmd.name;
+      if (!RESTRICTED.includes(name)) return null;
+      if (!allowed(name, item)) {
         return { say: `@${item.userName || user} !${cmd.name} needs permission` };
       }
-      if (cmd.name === "tas") {
+      if (name === "tas") {
         const arg = (cmd.args[0] || "").toLowerCase();
         return { target: "radio_control", params: { command: arg === "on" || arg === "off" ? `tas ${arg}` : "tas", user } };
       }
-      return { target: "menu_control", params: { command: cmd.name, user } };
+      if (name === "jumpking") return { launch: "jumpking" };
+      return { target: "menu_control", params: { command: name, user } };
     }
 
     const text = String(item.text).trim();
@@ -125,4 +150,4 @@ function createRadioChat({ grants = null } = {}) {
   return { decide };
 }
 
-module.exports = { createRadioChat, OWNERS, ROLES, RESTRICTED, MENU, ATTACKS };
+module.exports = { createRadioChat, OWNERS, ROLES, RESTRICTED, MENU };

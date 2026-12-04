@@ -7,12 +7,16 @@
 //   npm run radio              sends to the broker
 //   npm run radio -- --observe logs what it would send, sends nothing
 
+const { exec } = require("child_process");
 const { connectTwitch } = require("./twitch/connect");
 const { createRouter } = require("./events/router");
 const { createRadioChat } = require("./radio/chat");
 const { createGrants } = require("./radio/grants");
 const broker = require("./kinerium/broker");
 const config = require("./config").load();
+
+// Jump King on Steam, as Streamer.bot's !jumpking opened it.
+const GAME = "steam://rungameid/1061090";
 
 const observe = process.argv.includes("--observe");
 const log = (line) => console.log(`${new Date().toISOString()} ${line}`);
@@ -32,6 +36,15 @@ const actions = [
       if (what.say) {
         log(`[radio] ${item.login}: ${item.text} -> ${what.say}`);
         if (!observe && twitch) await twitch.say(what.say);
+        return what;
+      }
+      if (what.launch) {
+        log(`[radio] ${item.login}: start ${GAME}${observe ? " (observing: not started)" : ""}`);
+        if (!observe) {
+          exec(`start "" ${GAME}`, { windowsHide: true }, (err) => {
+            if (err) log(`[radio] ${GAME} not started (${err.message})`);
+          });
+        }
         return what;
       }
       if (observe) {
