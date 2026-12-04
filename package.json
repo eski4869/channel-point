@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "test": "node --test kinerium/kinerium.test.js twitch/twitch.test.js",
+    "radio": "node radio.js",
+    "test": "node --test kinerium/kinerium.test.js twitch/twitch.test.js radio/radio.test.js",
     "twitch-login": "node bin/twitch-login.js",
     "twitch-rewards": "node bin/twitch-rewards.js",
     "twitch-check": "node bin/twitch-check.js",

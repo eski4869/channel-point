@@ -75,7 +75,10 @@ function load({ env = process.env } = {}) {
     host: env.HOST || local.host || DEFAULTS.host,
     brokerBase: env.BROKER_BASE || local.brokerBase || DEFAULTS.brokerBase,
     twitchClientId:
-      env.TWITCH_CLIENT_ID || local.twitchClientId || DEFAULTS.twitchClientId
+      env.TWITCH_CLIENT_ID || local.twitchClientId || DEFAULTS.twitchClientId,
+    // The radio stream's PC only (docs/radio-stream.md): the logins that may
+    // start and stop Radio Control's TAS demo. Names live here, never in code.
+    radioTasUsers: Array.isArray(local.radioTasUsers) ? local.radioTasUsers : []
   };
 
   config.baseUrl = `http://${config.host}:${config.port}`;

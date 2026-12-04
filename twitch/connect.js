@@ -13,7 +13,10 @@ const { ACCOUNTS, clientId } = require("./accounts");
 /// channel, and redemptions can only be subscribed to as the broadcaster, so
 /// there is nothing a second connection would do. The bot account is only ever
 /// spoken through.
-function connectTwitch({ onEvent, log = console.log, store = createTokenStore() }) {
+/// listen: which of the subscriptions below to hold ("chat", "redemptions",
+/// "stream"); all by default. The radio stream listens to its chat only: it
+/// has no channel point rewards to hear.
+function connectTwitch({ onEvent, log = console.log, store = createTokenStore(), listen = null }) {
   const id = clientId();
 
   const broadcaster = createCredentials({
@@ -76,11 +79,12 @@ function connectTwitch({ onEvent, log = console.log, store = createTokenStore() 
     return asBroadcaster.sendChatMessage({ broadcasterId: channelId, message });
   }
 
+  const wanted = (group) => listen === null || listen.includes(group);
   const session = createEventSubSession({
     name: "twitch",
     helix: asBroadcaster,
     subscriptions: [
-      {
+      wanted("chat") && {
         type: "channel.chat.message",
         condition: {
           broadcaster_user_id: channelId,
@@ -91,22 +95,22 @@ function connectTwitch({ onEvent, log = console.log, store = createTokenStore() 
           user_id: channelId
         }
       },
-      {
+      wanted("redemptions") && {
         type: "channel.channel_points_custom_reward_redemption.add",
         condition: { broadcaster_user_id: channelId }
       },
 
       // Going on and off air. Neither needs a scope, so they cost nothing but
       // the two rows in the subscription list.
-      {
+      wanted("stream") && {
         type: "stream.online",
         condition: { broadcaster_user_id: channelId }
       },
-      {
+      wanted("stream") && {
         type: "stream.offline",
         condition: { broadcaster_user_id: channelId }
       }
-    ],
+    ].filter(Boolean),
     onEvent,
     log
   });
