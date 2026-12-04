@@ -75,11 +75,7 @@ function load({ env = process.env } = {}) {
     host: env.HOST || local.host || DEFAULTS.host,
     brokerBase: env.BROKER_BASE || local.brokerBase || DEFAULTS.brokerBase,
     twitchClientId:
-      env.TWITCH_CLIENT_ID || local.twitchClientId || DEFAULTS.twitchClientId,
-    // The radio stream's PC only (docs/radio-stream.md): logins that may do
-    // everything there and hand out permissions with `grant`, besides the
-    // channel's broadcaster. Names live here, never in code.
-    radioOwners: Array.isArray(local.radioOwners) ? local.radioOwners : []
+      env.TWITCH_CLIENT_ID || local.twitchClientId || DEFAULTS.twitchClientId
   };
 
   config.baseUrl = `http://${config.host}:${config.port}`;

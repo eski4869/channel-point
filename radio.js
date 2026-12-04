@@ -17,7 +17,7 @@ const config = require("./config").load();
 const observe = process.argv.includes("--observe");
 const log = (line) => console.log(`${new Date().toISOString()} ${line}`);
 const grants = createGrants();
-const chat = createRadioChat({ owners: config.radioOwners, grants });
+const chat = createRadioChat({ grants });
 let twitch = null;
 
 const actions = [
@@ -32,10 +32,6 @@ const actions = [
       if (what.say) {
         log(`[radio] ${item.login}: ${item.text} -> ${what.say}`);
         if (!observe && twitch) await twitch.say(what.say);
-        return what;
-      }
-      if (what.refused) {
-        log(`[radio] ${item.login}: ${what.refused} refused`);
         return what;
       }
       if (observe) {

@@ -3,23 +3,20 @@
 const fs = require("fs");
 const path = require("path");
 
-// Permissions handed out on the radio stream (docs/radio-stream.md), kept in a
-// file on that PC so they survive a restart and can be read, or edited, by
-// hand: who may start and stop the TAS demo, and who may drive the menu
-// besides the moderators. Not in the repository: whose permissions they are
-// is that PC's business, as its sign-in is.
+// Who holds which role or command on the radio stream (docs/radio-stream.md).
+// What a role and a command are is defined in radio/chat.js; only who holds
+// them is kept here, in a file on that PC, so it survives a restart and can be
+// read or edited by hand. Not in the repository.
+//
+//   { "someone": { "roles": ["rajikon"], "commands": ["tas"] } }
 
-const KINDS = ["tas", "menu"];
 const FILE = path.join(__dirname, "..", "radio-grants.json");
 
-function createGrants({ file = FILE } = {}) {
-  const held = Object.fromEntries(KINDS.map((k) => [k, new Set()]));
+function createGrants({ file = FILE, roles = () => require("./chat").ROLES } = {}) {
+  let held = {};
 
   try {
-    const saved = JSON.parse(fs.readFileSync(file, "utf8"));
-    for (const kind of KINDS) {
-      for (const login of saved[kind] || []) held[kind].add(String(login).toLowerCase());
-    }
+    held = JSON.parse(fs.readFileSync(file, "utf8"));
   } catch (err) {
     if (err.code !== "ENOENT") {
       throw new Error(`${file} is not valid JSON: ${err.message}`);
@@ -27,34 +24,41 @@ function createGrants({ file = FILE } = {}) {
   }
 
   function save() {
-    const out = Object.fromEntries(KINDS.map((k) => [k, [...held[k]].sort()]));
-    fs.writeFileSync(file + ".tmp", JSON.stringify(out, null, 2) + "\n");
+    fs.writeFileSync(file + ".tmp", JSON.stringify(held, null, 2) + "\n");
     fs.renameSync(file + ".tmp", file);
   }
 
-  /// Whether a login holds a kind.
-  function has(kind, login) {
-    return held[kind] !== undefined && held[kind].has(String(login).toLowerCase());
+  /// Whether a login may use a command: holds it, or a role that has it.
+  function allows(login, name) {
+    const entry = held[String(login).toLowerCase()];
+    if (!entry) return false;
+    if ((entry.commands || []).includes(name)) return true;
+    const defined = roles();
+    return (entry.roles || []).some((r) => Object.hasOwn(defined, r) && defined[r].includes(name));
   }
 
-  /// Gives (on) or takes back (off) a kind; false when nothing changed.
-  function set(kind, login, on) {
-    const name = String(login).toLowerCase();
-    const before = held[kind].has(name);
-    if (before === on) {
-      return false;
-    }
-    if (on) held[kind].add(name);
-    else held[kind].delete(name);
+  /// Gives (on) or takes back a role or a command; false when nothing changed.
+  function set(login, kind, name, on) {
+    const key = String(login).toLowerCase();
+    const list = kind === "role" ? "roles" : "commands";
+    const entry = held[key] || { roles: [], commands: [] };
+    const has = (entry[list] || []).includes(name);
+    if (has === on) return false;
+    entry[list] = on ? [...(entry[list] || []), name].sort() : entry[list].filter((n) => n !== name);
+    if (entry.roles.length === 0 && entry.commands.length === 0) delete held[key];
+    else held[key] = entry;
     save();
     return true;
   }
 
-  function list() {
-    return Object.fromEntries(KINDS.map((k) => [k, [...held[k]].sort()]));
+  /// One line: who holds what.
+  function describe() {
+    return Object.keys(held).sort().map((login) =>
+      `${login}: ${[...held[login].roles, ...held[login].commands].join(", ")}`
+    ).join(" / ");
   }
 
-  return { has, set, list, KINDS };
+  return { allows, set, describe };
 }
 
-module.exports = { createGrants, KINDS };
+module.exports = { createGrants };

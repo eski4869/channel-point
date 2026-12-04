@@ -31,53 +31,73 @@ So on the radio stream's PC:
 ## What it does
 
 It listens to one thing, the channel's chat (`channel.chat.message`), and
-sends each message to the HTTP command broker in Jump King, or drops it:
+sends each message to the HTTP command broker in Jump King, answers it, or
+drops it ([../radio/chat.js](../radio/chat.js)):
 
 | Chat | Sent | Who |
 | --- | --- | --- |
-| `!kamehameha`, `!kame` | `super_saiyan` `kamehameha` | anyone |
-| `!genkidama`, `!genki` | `super_saiyan` `genkidama` | anyone |
-| `!dragonball`, `!db`, `!dragon-ball` | `super_saiyan` `dragon-ball` | anyone |
-| `!tas`, `!tas on`, `!tas off` | `radio_control` `tas`, `tas on`, `tas off` | the owners, and those granted `tas` |
-| `!up`, `!down`, `!space`, `!confirm`, `!jump`, `!esc`, `!pause`, `!cancel`, `!restart`, `!skip_ending` | `menu_control`, the same word | moderators, the owners, and those granted `menu` (Streamer.bot held the moderator rule before) |
-| a frame program (`jr35 w10 l5`) | `radio_control`, the message as typed | anyone |
+| anything starting with `j`, `l`, `r`, `w`, `o` or `p` | `radio_control`, as typed | anyone |
+| `!kamehameha`, `!kame` / `!genkidama`, `!genki` / `!dragonball`, `!db` | `super_saiyan` | anyone |
+| `!tas`, `!tas on`, `!tas off` | `radio_control` `tas`, `tas on`, `tas off` | owners and grant holders |
+| `!up` `!down` `!space` `!confirm` `!jump` `!esc` `!pause` `!cancel` `!restart` `!skip_ending` | `menu_control`, the same word | owners, grant holders, moderators |
 | anything else | nothing | |
 
 A command may start with `!` or the full-width `！`, as on the main channel.
-`user` goes with every message as the chatter's login. Nothing is said back
-in chat, but for the owners' bare words below.
+`user` goes with every message as the chatter's login.
 
-## Owners and grants
+**Frame programs** are not read here. Radio Control Mod reads them, and a
+second copy of its grammar would be one more thing to keep in step. Only the
+first letter is looked at: a program starts with one of the six letters the
+mod's lexer starts a command with, so a message that does not is dropped,
+and the mod decides about the rest (it ignores what it cannot read).
 
-The owners are the channel's broadcaster and the logins in `radioOwners`
-(config.local.json). They may do everything above, and hand out permissions
-with bare words, the broadcaster's surface as on the main channel
-([operator-commands.md](operator-commands.md)):
-
-```
-grant <login> <tas|menu>    give one
-revoke <login> <tas|menu>   take it back
-grants                      who holds what
-```
-
-The channel answers each in chat, as its own account. Anyone else typing
-these words sends an ordinary message. What has been granted is kept in that
-PC's `radio-grants.json` (not in the repository), so it lasts across a
-restart and can be read or edited by hand. `grant` was a reserved word on the
-main channel, kept for the day there was something to give; on the radio
-stream there is: the TAS demo and the menu. `--observe` sends nothing to the
-game or to chat, but a grant typed meanwhile is still recorded.
-
-A frame program is recognised with the grammar Radio Control Mod reads
-([../radio/program.js](../radio/program.js)), so conversation never reaches
-the game. Streamer.bot forwarded every line.
+**A restricted command without the permission** is answered in chat:
+`@name !restart needs permission`.
 
 `!tas` starts or stops the TAS demo of Radio Control's `idle-tas-demo`
-build. It is limited because the demo leaves the king where it ends: anyone
+build. It is restricted because the demo leaves the king where it ends: anyone
 who could start and stop it could have the king carried up the map.
 
-Not here: channel points, kinerium and its database, overlays, the schedule,
-going on and off air, Super Saiyan's aura (`activate`, `deactivate`).
+Moderators drive the menu without a grant, as they did under Streamer.bot
+(`modsUseMenu` in radio/chat.js); whether to keep that is open.
+
+## Owners, roles and grants
+
+The **owners**, eskinesics and kineko_bot, may do everything. They are
+written into radio/chat.js: this repository is the owner's alone, and a table
+kept elsewhere would be one more thing to carry to another PC. (Radio
+Control Mod, which others may use, names nobody; its demo reads its allowed
+users from its own settings file.)
+
+The **commands that need a permission** and the **roles** that bundle them
+are defined in radio/chat.js too. There is one role for now:
+
+| Role | Commands |
+| --- | --- |
+| `rajikon` | `tas`, and the ten menu commands |
+
+The owners hand them out with bare words, the broadcaster's surface as on
+the main channel ([operator-commands.md](operator-commands.md)):
+
+```
+grant <login> <role|command>     give a role, or one command
+revoke <login> <role|command>    take it back
+grants                           who holds what
+```
+
+The channel answers in chat. Anyone else typing these words sends an
+ordinary message. Only who holds what is kept, in that PC's
+`radio-grants.json` (not in the repository), so it lasts across a restart and
+can be read or edited by hand. `grant` was a reserved word on the main
+channel, kept for the day there was something to give.
+
+## Who speaks
+
+The channel answers as its own account. On that PC kineko_bot is the
+broadcaster, and it can be signed in as the bot too
+(`npm run twitch-login bot`); without that, the Twitch layer answers as the
+broadcaster anyway. Either way the answers come from kineko_bot, and the
+owner chats there as eskinesics from a phone, so the two never mix.
 
 ## Setting it up on the radio stream's PC
 
@@ -87,15 +107,14 @@ going on and off air, Super Saiyan's aura (`activate`, `deactivate`).
    ```json
    {
      "twitchClientId": "<the application's Client ID>",
-     "brokerBase": "http://127.0.0.1:8081",
-     "radioOwners": ["<login>"]
+     "brokerBase": "http://127.0.0.1:8081"
    }
    ```
 
 3. `npm run twitch-login broadcaster`, signing in as the radio stream's
    account.
 4. `npm run radio -- --observe` first: it logs what it would send and sends
-   nothing. Then `npm run radio`. It keeps the connection up through
+   nothing to the game or to chat (a `grant` typed meanwhile is still kept). Then `npm run radio`. It keeps the connection up through
    Twitch's reconnects;
    messages that arrive while Jump King is closed are dropped, as the broker
    does not answer then.
