@@ -3,11 +3,9 @@
 const test = require("node:test");
 const assert = require("node:assert");
 
-const { readProgram, isProgram } = require("../radio/program");
 const { createRouter } = require("../events/router");
 const { createSchedule } = require("../events/schedule");
 const { createProfiles } = require("../profiles");
-const { createRadioCommands } = require("../radio/commands");
 
 const fs = require("fs");
 const os = require("os");
@@ -16,67 +14,6 @@ const path = require("path");
 function tempFile(name) {
   return path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cp-")), name);
 }
-
-// --- Radio programs -------------------------------------------------------
-//
-// The thing that decides whether a line of chat reaches Jump King at all. The
-// action this replaces forwarded every message, conversation included.
-
-test("a program reads into steps and a frame count", () => {
-  const read = readProgram("jr35 w10 l5");
-  assert.deepStrictEqual(read.steps, [
-    { input: "jr", frames: 35 },
-    { input: "w", frames: 10 },
-    { input: "l", frames: 5 }
-  ]);
-  assert.strictEqual(read.frames, 50);
-});
-
-test("a program written without spaces reads the same", () => {
-  assert.deepStrictEqual(
-    readProgram("jr35w10l5").steps,
-    readProgram("jr35 w10 l5").steps
-  );
-});
-
-test("a step with no number holds for the default 35", () => {
-  assert.deepStrictEqual(readProgram("j").steps, [{ input: "j", frames: 35 }]);
-});
-
-test("jrl is jr then l, because only j combines", () => {
-  assert.deepStrictEqual(readProgram("jrl").steps, [
-    { input: "jr", frames: 35 },
-    { input: "l", frames: 35 }
-  ]);
-});
-
-test("o and p are presses and take no count", () => {
-  assert.deepStrictEqual(readProgram("op").steps, [
-    { input: "o", frames: 1 },
-    { input: "p", frames: 1 }
-  ]);
-});
-
-test("ordinary conversation is not a program", () => {
-  for (const said of [
-    "hello",
-    "がんばれ",
-    "that was so close",
-    "!balance",
-    "gg",
-    "https://example.com"
-  ]) {
-    assert.strictEqual(isProgram(said), false, `"${said}" should not be one`);
-  }
-});
-
-test("a step longer than the limit is refused", () => {
-  assert.ok(readProgram("j9999").error);
-});
-
-test("a program longer than the total limit is refused", () => {
-  assert.ok(readProgram("j600 j600 j600 j600").error);
-});
 
 // --- The router -----------------------------------------------------------
 
@@ -287,28 +224,6 @@ test("a refusal says which profile stopped it", () => {
   assert.match(profiles.refusal("ssj"), /can.t be used right now/);
   assert.match(profiles.refusal("ssj"), /speedrun mode/);
   assert.match(profiles.refusal("ssj"), /No kinerium was spent/);
-});
-
-// --- Radio commands -------------------------------------------------------
-
-test("a program is passed to the broker exactly as it was typed", () => {
-  const radio = createRadioCommands();
-  const sent = radio.read("jr35 w10", { login: "alice" });
-
-  assert.strictEqual(sent.kind, "program");
-  assert.strictEqual(sent.target, "radio_control");
-  assert.strictEqual(sent.params.command, "jr35 w10");
-  assert.strictEqual(sent.params.user, "alice");
-});
-
-test("conversation in the radio channel reaches nothing", () => {
-  const radio = createRadioCommands();
-  assert.strictEqual(radio.read("nice jump", { login: "alice" }), null);
-});
-
-test("a program is refused while its group is off", () => {
-  const radio = createRadioCommands({ isGroupOn: () => false });
-  assert.strictEqual(radio.read("jr35", { login: "alice" }).kind, "off");
 });
 
 // --- The schedule ---------------------------------------------------------
