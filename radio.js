@@ -10,12 +10,15 @@
 const { connectTwitch } = require("./twitch/connect");
 const { createRouter } = require("./events/router");
 const { createRadioChat } = require("./radio/chat");
+const { createGrants } = require("./radio/grants");
 const broker = require("./kinerium/broker");
 const config = require("./config").load();
 
 const observe = process.argv.includes("--observe");
 const log = (line) => console.log(`${new Date().toISOString()} ${line}`);
-const chat = createRadioChat({ tasUsers: config.radioTasUsers });
+const grants = createGrants();
+const chat = createRadioChat({ owners: config.radioOwners, grants });
+let twitch = null;
 
 const actions = [
   {
@@ -25,6 +28,11 @@ const actions = [
       const what = chat.decide(item);
       if (what === null) {
         return null;
+      }
+      if (what.say) {
+        log(`[radio] ${item.login}: ${item.text} -> ${what.say}`);
+        if (!observe && twitch) await twitch.say(what.say);
+        return what;
       }
       if (what.refused) {
         log(`[radio] ${item.login}: ${what.refused} refused`);
@@ -48,6 +56,6 @@ const actions = [
 ];
 
 const router = createRouter({ actions, log });
-const twitch = connectTwitch({ onEvent: router.dispatch, log, listen: ["chat"] });
+twitch = connectTwitch({ onEvent: router.dispatch, log, listen: ["chat"] });
 twitch.start();
 log(`[radio] listening${observe ? " (observing only)" : ""}; broker ${config.brokerBase}`);

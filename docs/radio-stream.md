@@ -38,14 +38,35 @@ sends each message to the HTTP command broker in Jump King, or drops it:
 | `!kamehameha`, `!kame` | `super_saiyan` `kamehameha` | anyone |
 | `!genkidama`, `!genki` | `super_saiyan` `genkidama` | anyone |
 | `!dragonball`, `!db`, `!dragon-ball` | `super_saiyan` `dragon-ball` | anyone |
-| `!tas`, `!tas on`, `!tas off` | `radio_control` `tas`, `tas on`, `tas off` | the logins in `radioTasUsers` only |
-| `!up`, `!down`, `!space`, `!confirm`, `!jump`, `!esc`, `!pause`, `!cancel`, `!restart`, `!skip_ending` | `menu_control`, the same word | moderators and the broadcaster only (Streamer.bot held this rule before) |
+| `!tas`, `!tas on`, `!tas off` | `radio_control` `tas`, `tas on`, `tas off` | the owners, and those granted `tas` |
+| `!up`, `!down`, `!space`, `!confirm`, `!jump`, `!esc`, `!pause`, `!cancel`, `!restart`, `!skip_ending` | `menu_control`, the same word | moderators, the owners, and those granted `menu` (Streamer.bot held the moderator rule before) |
 | a frame program (`jr35 w10 l5`) | `radio_control`, the message as typed | anyone |
 | anything else | nothing | |
 
 A command may start with `!` or the full-width `！`, as on the main channel.
 `user` goes with every message as the chatter's login. Nothing is said back
-in chat.
+in chat, but for the owners' bare words below.
+
+## Owners and grants
+
+The owners are the channel's broadcaster and the logins in `radioOwners`
+(config.local.json). They may do everything above, and hand out permissions
+with bare words, the broadcaster's surface as on the main channel
+([operator-commands.md](operator-commands.md)):
+
+```
+grant <login> <tas|menu>    give one
+revoke <login> <tas|menu>   take it back
+grants                      who holds what
+```
+
+The channel answers each in chat, as its own account. Anyone else typing
+these words sends an ordinary message. What has been granted is kept in that
+PC's `radio-grants.json` (not in the repository), so it lasts across a
+restart and can be read or edited by hand. `grant` was a reserved word on the
+main channel, kept for the day there was something to give; on the radio
+stream there is: the TAS demo and the menu. `--observe` sends nothing to the
+game or to chat, but a grant typed meanwhile is still recorded.
 
 A frame program is recognised with the grammar Radio Control Mod reads
 ([../radio/program.js](../radio/program.js)), so conversation never reaches
@@ -67,7 +88,7 @@ going on and off air, Super Saiyan's aura (`activate`, `deactivate`).
    {
      "twitchClientId": "<the application's Client ID>",
      "brokerBase": "http://127.0.0.1:8081",
-     "radioTasUsers": ["<login>", "<login>"]
+     "radioOwners": ["<login>"]
    }
    ```
 

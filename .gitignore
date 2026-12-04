@@ -26,3 +26,7 @@ config.local.json
 
 # Exported channel point reward settings (see bin/twitch-reward-migrate.js)
 reward-backup.json
+
+# The radio stream's handed-out permissions (radio/grants.js): that PC's own.
+radio-grants.json
+radio-grants.json.tmp
