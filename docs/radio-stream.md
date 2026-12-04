@@ -77,12 +77,14 @@ are defined in radio/chat.js too. There is one role for now:
 | `rajikon` | `tas`, and the ten menu commands |
 
 The owners hand them out with bare words, the broadcaster's surface as on
-the main channel ([operator-commands.md](operator-commands.md)):
+the main channel ([operator-commands.md](operator-commands.md)), in SQL's
+words and order (`GRANT`, `REVOKE`, MySQL's `SHOW GRANTS`), any case:
 
 ```
-grant <login> <role|command>     give a role, or one command
-revoke <login> <role|command>    take it back
-grants                           who holds what
+grant <role|command> to <login>      give a role, or one command
+revoke <role|command> from <login>   take it back
+show grants                          who holds what
+show grants for <login>              one login's
 ```
 
 The channel answers in chat. Anyone else typing these words sends an

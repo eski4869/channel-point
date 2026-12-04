@@ -51,9 +51,10 @@ function createGrants({ file = FILE, roles = () => require("./chat").ROLES } = {
     return true;
   }
 
-  /// One line: who holds what.
-  function describe() {
-    return Object.keys(held).sort().map((login) =>
+  /// One line: who holds what; one login's alone when given.
+  function describe(only) {
+    const logins = only === undefined ? Object.keys(held).sort() : [String(only).toLowerCase()].filter((l) => held[l]);
+    return logins.map((login) =>
       `${login}: ${[...held[login].roles, ...held[login].commands].join(", ")}`
     ).join(" / ");
   }

@@ -63,21 +63,33 @@ function createRadioChat({ grants = null, modsUseMenu = true } = {}) {
     return grants !== null && grants.allows(item.login, name);
   }
 
-  // Bare words, the owners' surface as on the main channel (docs/operator-commands.md):
-  //   grant <login> <role|command>    revoke <login> <role|command>    grants
+  // Bare words, the owners' surface as on the main channel (docs/operator-commands.md),
+  // in SQL's words and order:
+  //   grant <role|command> to <login>      revoke <role|command> from <login>
+  //   show grants                          show grants for <login>
+  const usage = () => `grant <${Object.keys(ROLES).join("|")}|${RESTRICTED.join("|")}> to <name>, ` +
+    "revoke ... from <name>, show grants [for <name>]";
+
   function operator(item) {
-    const words = String(item.text).trim().split(/\s+/);
-    const verb = words[0].toLowerCase();
-    if (verb !== "grant" && verb !== "revoke" && verb !== "grants") return null;
+    const words = String(item.text).trim().split(/\s+/).map((w) => w.toLowerCase());
+    const verb = words[0];
+    const show = verb === "show" && words[1] === "grants";
+    if (verb !== "grant" && verb !== "revoke" && !show) return null;
     if (!isOwner(item) || grants === null) return null;     // an ordinary word from anyone else
-    if (verb === "grants") {
-      return { say: grants.describe() || "nobody holds anything" };
+    const name = (w) => (w || "").replace(/^@/, "");
+
+    if (show) {
+      if (words.length === 2) return { say: grants.describe() || "nobody holds anything" };
+      if (words[2] === "for" && words[3]) return { say: grants.describe(name(words[3])) || `${name(words[3])} holds nothing` };
+      return { say: usage() };
     }
-    const login = (words[1] || "").replace(/^@/, "").toLowerCase();
-    const what = (words[2] || "").toLowerCase();
+
+    const what = words[1] || "";
     const kind = Object.hasOwn(ROLES, what) ? "role" : RESTRICTED.includes(what) ? "command" : null;
-    if (!login || kind === null) {
-      return { say: `${verb} <name> <${Object.keys(ROLES).join("|")}|${RESTRICTED.join("|")}>` };
+    const link = verb === "grant" ? "to" : "from";
+    const login = name(words[3]);
+    if (kind === null || words[2] !== link || !login || words.length !== 4) {
+      return { say: usage() };
     }
     const changed = grants.set(login, kind, what, verb === "grant");
     const done = verb === "grant" ? (changed ? "granted" : "already had it") : (changed ? "revoked" : "did not have it");

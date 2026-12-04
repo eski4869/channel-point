@@ -49,24 +49,29 @@ test("others are told when they need a permission", () => {
   assert.deepEqual(createRadioChat({ grants: fresh(), modsUseMenu: false }).decide(mod("!down")), { say: "@AMod !down needs permission" });
 });
 
-test("grant a role or a command; revoke; it lasts across a restart; others' grant is just a word", () => {
+test("grant and revoke in SQL's words; show grants; it lasts across a restart; others' grant is just a word", () => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "radio-")), "grants.json");
   const chat = createRadioChat({ grants: createGrants({ file }) });
 
-  assert.equal(chat.decide(viewer("grant viewer rajikon")), null);
-  assert.equal(chat.decide(owner("grant @Viewer tas")).say, "viewer: tas granted");
+  assert.equal(chat.decide(viewer("grant rajikon to viewer")), null);
+  assert.equal(chat.decide(owner("GRANT tas TO @Viewer")).say, "viewer: tas granted");
   assert.equal(chat.decide(viewer("!tas")).target, "radio_control");
   assert.deepEqual(chat.decide(viewer("!down")), { say: "@Viewer !down needs permission" });
-  assert.equal(chat.decide(channel("grant viewer rajikon")).say, "viewer: rajikon granted");
+  assert.equal(chat.decide(channel("grant rajikon to viewer")).say, "viewer: rajikon granted");
   assert.equal(chat.decide(viewer("!skip_ending")).target, "menu_control");
-  assert.equal(chat.decide(owner("grants")).say, "viewer: rajikon, tas");
-  assert.match(chat.decide(owner("grant viewer everything")).say, /^grant <name> <rajikon\|tas\|up\|/);
+  assert.equal(chat.decide(owner("show grants")).say, "viewer: rajikon, tas");
+  assert.equal(chat.decide(owner("SHOW GRANTS FOR viewer")).say, "viewer: rajikon, tas");
+  assert.equal(chat.decide(owner("show grants for nobody")).say, "nobody holds nothing");
+  assert.match(chat.decide(owner("grant everything to viewer")).say, /^grant <rajikon\|tas\|up\|/);
+  assert.match(chat.decide(owner("grant tas viewer")).say, /^grant </);           // the "to" is not optional
+  assert.match(chat.decide(owner("revoke tas to viewer")).say, /^grant </);       // nor is "from"
 
   const again = createRadioChat({ grants: createGrants({ file }) });
   assert.equal(again.decide(viewer("!down")).target, "menu_control");
-  assert.equal(again.decide(owner("revoke viewer rajikon")).say, "viewer: rajikon revoked");
+  assert.equal(again.decide(owner("revoke rajikon from viewer")).say, "viewer: rajikon revoked");
   assert.deepEqual(again.decide(viewer("!down")), { say: "@Viewer !down needs permission" });
   assert.equal(again.decide(viewer("!tas")).target, "radio_control");       // the single command stays
-  assert.equal(again.decide(owner("revoke viewer tas")).say, "viewer: tas revoked");
-  assert.equal(again.decide(owner("grants")).say, "nobody holds anything");
+  assert.equal(again.decide(owner("revoke tas from viewer")).say, "viewer: tas revoked");
+  assert.equal(again.decide(owner("show grants")).say, "nobody holds anything");
+  assert.equal(again.decide(viewer("show grants")), null);
 });
