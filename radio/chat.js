@@ -39,11 +39,16 @@ const PLAYERS = ["p1", "p2", "p3", "p4"];
 const MENU = ["up", "down", "space", "confirm", "jump", "esc", "pause", "cancel", "restart", "skip_ending"];
 const MENU_ALIASES = { skip: "skip_ending" };
 
+// The menu commands anyone may use, as on the radio stream's Streamer.bot (the
+// owner, 2026-12-04): what it takes after a clear to get past the ending and
+// start the next run, which nobody with a permission may be there to do.
+const OPEN_MENU = ["space", "restart", "skip_ending"];
+
 // The commands that need a permission, and the roles that bundle them. The
 // definitions live here; only who holds what is kept on the PC (grants.js).
 // `jumpking` starts the game on the stream's PC (radio.js), for when it has
 // closed.
-const RESTRICTED = ["tas", "jumpking", ...MENU];
+const RESTRICTED = ["tas", "jumpking", ...MENU.filter((m) => !OPEN_MENU.includes(m))];
 const ROLES = {
   // Everything the radio stream has that needs a permission.
   rajikon: RESTRICTED
@@ -130,6 +135,9 @@ function createRadioChat({ grants = null } = {}) {
       }
 
       const name = Object.hasOwn(MENU_ALIASES, cmd.name) ? MENU_ALIASES[cmd.name] : cmd.name;
+      if (OPEN_MENU.includes(name)) {
+        return { target: "menu_control", params: { command: name, user } };
+      }
       if (!RESTRICTED.includes(name)) return null;
       if (!allowed(name, item)) {
         return { say: `@${item.userName || user} !${cmd.name} needs permission` };

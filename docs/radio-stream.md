@@ -43,7 +43,8 @@ the radio stream's Streamer.bot had:
 | `!save`, `!load` | `keyed_save_states`, with the chatter's Twitch user id as the `key` | anyone |
 | `!p1` `!p2` `!p3` `!p4` | `local_multiplayer`: which king the chatter's programs drive | anyone |
 | `!tas`, `!tas on`, `!tas off` | `radio_control` `tas`, `tas on`, `tas off` | owners, moderators, grant holders |
-| `!up` `!down` `!space` `!confirm` `!jump` `!esc` `!pause` `!cancel` `!restart` `!skip_ending` (`!skip`) | `menu_control`, the same word | owners, moderators, grant holders |
+| `!space` `!restart` `!skip_ending` (`!skip`) | `menu_control`, the same word | anyone |
+| `!up` `!down` `!confirm` `!jump` `!esc` `!pause` `!cancel` | `menu_control`, the same word | owners, moderators, grant holders |
 | `!jumpking` | nothing sent: starts Jump King through Steam on that PC | owners, moderators, grant holders |
 | anything else | nothing | |
 
@@ -60,7 +61,9 @@ mod's lexer starts a command with, so a message that does not is dropped,
 and the mod decides about the rest (it ignores what it cannot read).
 
 **A restricted command without the permission** is answered in chat:
-`@name !restart needs permission`.
+`@name !down needs permission`. `!space`, `!restart` and `!skip` stay open to
+anyone, as they were on Streamer.bot: after a clear they are what gets past
+the ending and starts the next run.
 
 `!tas` starts or stops the TAS demo of Radio Control's `idle-tas-demo`
 build. It is restricted because the demo leaves the king where it ends: anyone
@@ -82,7 +85,7 @@ are defined in radio/chat.js too. There is one role for now:
 
 | Role | Commands |
 | --- | --- |
-| `rajikon` | `tas`, `jumpking`, and the ten menu commands |
+| `rajikon` | `tas`, `jumpking`, and the seven restricted menu commands |
 
 The owners hand them out with bare words, the broadcaster's surface as on
 the main channel ([operator-commands.md](operator-commands.md)), in SQL's

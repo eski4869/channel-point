@@ -24,6 +24,15 @@ test("Super Saiyan, by anyone, in either prefix and the short forms", () => {
   assert.equal(chat.decide(viewer("!ssj")).params.command, "activate");
 });
 
+test("space, restart and skip by anyone, as on Streamer.bot", () => {
+  const chat = createRadioChat({ grants: fresh() });
+  assert.deepEqual(chat.decide(viewer("!space")), { target: "menu_control", params: { command: "space", user: "viewer" } });
+  assert.deepEqual(chat.decide(viewer("!restart")), { target: "menu_control", params: { command: "restart", user: "viewer" } });
+  assert.deepEqual(chat.decide(viewer("!skip")), { target: "menu_control", params: { command: "skip_ending", user: "viewer" } });
+  assert.equal(chat.decide(viewer("!skip_ending")).params.command, "skip_ending");
+  assert.equal(createRadioChat().decide(viewer("!restart")).target, "menu_control");   // no grants file needed
+});
+
 test("save and load by anyone, each to their own slot by Twitch user id; players p1 to p4 by anyone", () => {
   const chat = createRadioChat({ grants: fresh() });
   assert.deepEqual(chat.decide(viewer("!save")), { target: "keyed_save_states", params: { command: "save", key: "1001", user: "viewer" } });
@@ -58,8 +67,8 @@ test("the owners do everything without a grant", () => {
 test("others are told when they need a permission", () => {
   const chat = createRadioChat({ grants: fresh() });
   assert.deepEqual(chat.decide(viewer("!tas")), { say: "@Viewer !tas needs permission" });
-  assert.deepEqual(chat.decide(viewer("!restart")), { say: "@Viewer !restart needs permission" });
-  assert.deepEqual(chat.decide(viewer("!skip")), { say: "@Viewer !skip needs permission" });
+  assert.deepEqual(chat.decide(viewer("!down")), { say: "@Viewer !down needs permission" });
+  assert.deepEqual(chat.decide(viewer("!esc")), { say: "@Viewer !esc needs permission" });
   assert.deepEqual(chat.decide(viewer("!jumpking")), { say: "@Viewer !jumpking needs permission" });
   assert.deepEqual(chat.decide(mod("!jumpking")), { launch: "jumpking" });
   assert.equal(chat.decide(mod("!down")).target, "menu_control");         // moderators hold everything
@@ -76,12 +85,11 @@ test("grant and revoke in SQL's words; show grants; it lasts across a restart; o
   assert.deepEqual(chat.decide(viewer("!down")), { say: "@Viewer !down needs permission" });
   assert.equal(chat.decide(channel("grant rajikon to viewer")).say, "viewer: rajikon granted");
   assert.equal(chat.decide(viewer("!skip_ending")).target, "menu_control");
-  assert.equal(chat.decide(viewer("!skip")).params.command, "skip_ending");     // the alias rides on skip_ending's grant
   assert.deepEqual(chat.decide(viewer("!jumpking")), { launch: "jumpking" });
   assert.equal(chat.decide(owner("show grants")).say, "viewer: rajikon, tas");
   assert.equal(chat.decide(owner("SHOW GRANTS FOR viewer")).say, "viewer: rajikon, tas");
   assert.equal(chat.decide(owner("show grants for nobody")).say, "nobody holds nothing");
-  assert.match(chat.decide(owner("grant everything to viewer")).say, /^grant <rajikon\|tas\|jumpking\|up\|/);
+  assert.match(chat.decide(owner("grant everything to viewer")).say, /^grant <rajikon\|tas\|jumpking\|up\|down\|confirm\|/);
   assert.match(chat.decide(owner("grant tas viewer")).say, /^grant </);           // the "to" is not optional
   assert.match(chat.decide(owner("revoke tas to viewer")).say, /^grant </);       // nor is "from"
 
